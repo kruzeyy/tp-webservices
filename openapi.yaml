@@ -1,0 +1,297 @@
+openapi: 3.0.3
+info:
+  title: API Miamzy
+  version: "1.0.0"
+  description: |
+    API de livraison de repas Miamzy.
+
+    Conventions :
+    - Toutes les routes sont sous `/v1`.
+    - Les prix sont des entiers en **centimes d'euro** (`2490` = 24,90 €). La devise est toujours `EUR`.
+    - Les dates sont des chaînes **ISO 8601 en UTC** (`2026-11-20T09:15:00.000Z`).
+    - Les noms de champs sont en camelCase.
+    - Toutes les erreurs ont le même format (`Error`, type `application/problem+json`).
+    - Pas d'authentification pour l'instant (bloc 2).
+servers:
+  - url: http://localhost:3001/v1
+
+paths:
+  /orders:
+    get:
+      summary: Lister les commandes
+      description: |
+        Liste paginée par curseur, triée par id croissant.
+        Pour la page suivante, renvoyer `nextCursor` dans le paramètre `cursor`.
+      parameters:
+        - name: limit
+          in: query
+          description: Nombre d'éléments par page. 20 par défaut, 100 maximum.
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: cursor
+          in: query
+          description: Valeur `nextCursor` de la page précédente.
+          schema: { type: integer, minimum: 0 }
+      responses:
+        "200":
+          description: Une page de commandes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, pagination]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/OrderSummary" }
+                  pagination:
+                    $ref: "#/components/schemas/Pagination"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /orders/{orderId}:
+    get:
+      summary: Consulter une commande
+      parameters:
+        - $ref: "#/components/parameters/OrderId"
+      responses:
+        "200":
+          description: La commande
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /restaurants/{restaurantId}/orders:
+    post:
+      summary: Créer une commande dans un restaurant
+      parameters:
+        - name: restaurantId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateOrder" }
+      responses:
+        "201":
+          description: Commande créée
+          headers:
+            Location:
+              description: URL de la commande créée
+              schema: { type: string, example: /v1/orders/5001 }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /orders/{orderId}/payments:
+    post:
+      summary: Payer une commande
+      description: |
+        Le montant est calculé par le serveur à partir de la commande, jamais envoyé par le client.
+
+        L'en-tête `Idempotency-Key` est **obligatoire**. Le client génère une clé unique (UUID)
+        par tentative de paiement et la renvoie à l'identique en cas de réessai.
+        Avec la même clé, le serveur ne débite qu'une fois et renvoie la même réponse.
+        Les clés sont conservées 24 h.
+      parameters:
+        - $ref: "#/components/parameters/OrderId"
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 8, maxLength: 100, example: 3f1c2a9e-8d4b-4f7a-9c1e-2b5d6e7f8a90 }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                method: { type: string, enum: [card], default: card }
+      responses:
+        "201":
+          description: Paiement accepté (réponse identique si la même clé est rejouée)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Payment" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: La commande est déjà payée (avec une autre clé)
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          description: Clé déjà utilisée pour une autre commande
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /users/{userId}:
+    get:
+      summary: Consulter le profil d'un utilisateur
+      description: Ne renvoie que les champs publics. E-mail, téléphone et mot de passe ne sortent jamais.
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Le profil public
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserProfile" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+components:
+  parameters:
+    OrderId:
+      name: orderId
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+
+  schemas:
+    Pagination:
+      type: object
+      required: [limit, nextCursor]
+      properties:
+        limit: { type: integer, example: 20 }
+        nextCursor:
+          type: integer
+          nullable: true
+          description: null s'il n'y a pas de page suivante
+          example: 20
+
+    OrderSummary:
+      type: object
+      required: [id, restaurantId, userId, status, totalCents, currency, createdAt]
+      properties:
+        id: { type: integer, example: 812 }
+        restaurantId: { type: integer, example: 3 }
+        userId: { type: integer, example: 42 }
+        status: { type: string, enum: [pending, paid] }
+        totalCents: { type: integer, example: 2490 }
+        currency: { type: string, example: EUR }
+        createdAt: { type: string, format: date-time }
+
+    Order:
+      type: object
+      required: [id, status, restaurant, user, items, totalCents, currency, createdAt]
+      properties:
+        id: { type: integer, example: 812 }
+        status: { type: string, enum: [pending, paid] }
+        restaurant:
+          type: object
+          properties:
+            id: { type: integer, example: 3 }
+            name: { type: string, example: Chez Lucie }
+        user:
+          description: Uniquement les champs publics de l'utilisateur
+          type: object
+          properties:
+            id: { type: integer, example: 42 }
+            firstName: { type: string, example: Samir }
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              dishId: { type: integer, example: 31 }
+              name: { type: string, example: Burger maison }
+              quantity: { type: integer, example: 2 }
+              unitPriceCents: { type: integer, example: 1150 }
+        totalCents: { type: integer, example: 2300 }
+        currency: { type: string, example: EUR }
+        createdAt: { type: string, format: date-time }
+
+    CreateOrder:
+      type: object
+      required: [userId, items]
+      properties:
+        userId: { type: integer, minimum: 1, example: 42 }
+        items:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: object
+            required: [dishId, quantity]
+            properties:
+              dishId: { type: integer, minimum: 1, example: 31 }
+              quantity: { type: integer, minimum: 1, maximum: 99, example: 2 }
+
+    Payment:
+      type: object
+      properties:
+        id: { type: integer, example: 7 }
+        orderId: { type: integer, example: 812 }
+        amountCents: { type: integer, example: 2300 }
+        currency: { type: string, example: EUR }
+        status: { type: string, enum: [succeeded] }
+        createdAt: { type: string, format: date-time }
+
+    UserProfile:
+      type: object
+      required: [id, firstName, lastName, city, createdAt]
+      properties:
+        id: { type: integer, example: 42 }
+        firstName: { type: string, example: Samir }
+        lastName: { type: string, example: Benali }
+        city: { type: string, example: Nantes }
+        createdAt: { type: string, format: date-time }
+
+    Error:
+      description: Format unique de toutes les erreurs (inspiré de la RFC 9457)
+      type: object
+      required: [type, title, status, detail]
+      properties:
+        type: { type: string, example: not-found }
+        title: { type: string, example: Ressource introuvable }
+        status: { type: integer, example: 404 }
+        detail: { type: string, example: "La commande 999999 n'existe pas." }
+        errors:
+          description: Détail champ par champ, pour les erreurs de validation
+          type: array
+          items:
+            type: object
+            properties:
+              field: { type: string, example: items }
+              message: { type: string, example: Le panier doit contenir au moins un plat. }
+
+  responses:
+    BadRequest:
+      description: Requête mal formée (JSON illisible, paramètre invalide, en-tête manquant)
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotFound:
+      description: La ressource n'existe pas
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Unprocessable:
+      description: Requête lisible mais impossible à traiter (panier vide, plat d'un autre restaurant…)
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Error" }
+    TooManyRequests:
+      description: Limite de requêtes dépassée
+      headers:
+        Retry-After:
+          description: Nombre de secondes à attendre avant de réessayer
+          schema: { type: integer }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Error" }
