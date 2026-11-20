@@ -10,7 +10,7 @@ export const LIST_ORDERS_SQL =
 
 export function loadOrder(db, orderId) {
   const row = db.prepare(`
-    SELECT o.id, o.status, o.total_cents, o.created_at,
+    SELECT o.id, o.status, o.total_cents, o.subtotal_cents, o.discount_cents, o.promo_code, o.created_at,
            r.id AS restaurant_id, r.name AS restaurant_name,
            u.id AS user_id, u.first_name AS user_first_name
       FROM orders o
@@ -92,13 +92,30 @@ export default async function ordersRoutes(app) {
         unknown.map((id) => ({ field: 'items', message: `plat ${id} inconnu dans ce restaurant` })));
     }
 
-    const totalCents = body.items.reduce((sum, it) => sum + priceById.get(it.dishId) * it.quantity, 0);
+    const subtotalCents = body.items.reduce((sum, it) => sum + priceById.get(it.dishId) * it.quantity, 0);
     const createdAt = new Date().toISOString();
+
+    // Étape 7 : code promo facultatif. Absent = exactement le comportement d'avant.
+    // Un code inconnu ou expiré est refusé (et pas ignoré en silence) : le client doit savoir qu'il n'a pas de remise.
+    let discountCents = 0;
+    let promoCode = null;
+    if (body.promoCode !== undefined && body.promoCode !== null) {
+      promoCode = String(body.promoCode).trim().toUpperCase();
+      const promo = db.prepare('SELECT code, percent_off, expires_at FROM promo_codes WHERE code = ?').get(promoCode);
+      if (!promo || (promo.expires_at && promo.expires_at < createdAt)) {
+        throw unprocessable(`Le code promo "${body.promoCode}" n'existe pas ou a expiré. Retirez-le ou utilisez un autre code.`, [
+          { field: 'promoCode', message: 'code inconnu ou expiré' },
+        ]);
+      }
+      // La remise est calculée une seule fois, ici, sur le sous-total.
+      discountCents = Math.round((subtotalCents * promo.percent_off) / 100);
+    }
+    const totalCents = subtotalCents - discountCents;
 
     const orderId = transaction(db, () => {
       const { lastInsertRowid } = db.prepare(
-        "INSERT INTO orders (user_id, restaurant_id, status, total_cents, created_at) VALUES (?, ?, 'pending', ?, ?)",
-      ).run(body.userId, restaurantId, totalCents, createdAt);
+        "INSERT INTO orders (user_id, restaurant_id, status, total_cents, subtotal_cents, discount_cents, promo_code, created_at) VALUES (?, ?, 'pending', ?, ?, ?, ?, ?)",
+      ).run(body.userId, restaurantId, totalCents, subtotalCents, discountCents, promoCode, createdAt);
       const insertItem = db.prepare(
         'INSERT INTO order_items (order_id, dish_id, quantity, unit_price_cents) VALUES (?, ?, ?, ?)',
       );

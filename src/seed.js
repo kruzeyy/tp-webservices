@@ -59,7 +59,12 @@ export function seedDatabase(db, { restaurants = 20, users = 300, orders = 5000,
       dishesByRestaurant[r] = list;
     }
 
-    const insertOrder = db.prepare('INSERT INTO orders (user_id, restaurant_id, status, total_cents, created_at) VALUES (?, ?, ?, ?, ?)');
+    const insertPromo = db.prepare('INSERT INTO promo_codes (code, percent_off, expires_at) VALUES (?, ?, ?)');
+    insertPromo.run('BIENVENUE10', 10, null);
+    insertPromo.run('MIAM20', 20, '2027-06-30T23:59:59.000Z');
+    insertPromo.run('ETE2026', 15, '2026-08-31T23:59:59.000Z'); // expiré
+
+    const insertOrder = db.prepare('INSERT INTO orders (user_id, restaurant_id, status, total_cents, subtotal_cents, created_at) VALUES (?, ?, ?, ?, ?, ?)');
     const insertItem = db.prepare('INSERT INTO order_items (order_id, dish_id, quantity, unit_price_cents) VALUES (?, ?, ?, ?)');
     const insertPayment = db.prepare("INSERT INTO payments (order_id, amount_cents, currency, status, idempotency_key, created_at) VALUES (?, ?, 'EUR', 'succeeded', NULL, ?)");
     for (let o = 1; o <= orders; o++) {
@@ -76,7 +81,7 @@ export function seedDatabase(db, { restaurants = 20, users = 300, orders = 5000,
       // Dates croissantes avec l'id, comme dans la vraie vie.
       const createdAt = new Date(start + Math.floor(((end - start) * o) / orders)).toISOString();
       const paid = rand() < 0.8; // 80 % des commandes sont déjà payées
-      const { lastInsertRowid } = insertOrder.run(int(1, users), restaurantId, paid ? 'paid' : 'pending', total, createdAt);
+      const { lastInsertRowid } = insertOrder.run(int(1, users), restaurantId, paid ? 'paid' : 'pending', total, total, createdAt);
       for (const l of lines) insertItem.run(lastInsertRowid, l.dish.id, l.quantity, l.dish.price);
       if (paid) insertPayment.run(lastInsertRowid, total, createdAt);
     }
@@ -91,5 +96,5 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const db = openDb(path);
   seedDatabase(db);
   const count = (table) => db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
-  console.log(`Base ${path} créée : ${count('restaurants')} restaurants, ${count('dishes')} plats, ${count('users')} utilisateurs, ${count('orders')} commandes, ${count('payments')} paiements.`);
+  console.log(`Base ${path} créée : ${count('restaurants')} restaurants, ${count('dishes')} plats, ${count('users')} utilisateurs, ${count('orders')} commandes, ${count('payments')} paiements, ${count('promo_codes')} codes promo.`);
 }

@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: API Miamzy
-  version: "1.0.0"
+  version: "1.1.0"
   description: |
     API de livraison de repas Miamzy.
 
@@ -12,6 +12,11 @@ info:
     - Les noms de champs sont en camelCase.
     - Toutes les erreurs ont le même format (`Error`, type `application/problem+json`).
     - Pas d'authentification pour l'instant (bloc 2).
+
+    Historique :
+    - 1.1.0 : codes promo. Ajout du champ facultatif `promoCode` à la création d'une commande,
+      et des champs `subtotalCents`, `discountCents`, `promoCode` dans la réponse `Order`.
+      Changement non cassant : aucun champ renommé ni supprimé, rien de nouveau n'est obligatoire.
 servers:
   - url: http://localhost:3001/v1
 
@@ -212,7 +217,23 @@ components:
               name: { type: string, example: Burger maison }
               quantity: { type: integer, example: 2 }
               unitPriceCents: { type: integer, example: 1150 }
-        totalCents: { type: integer, example: 2300 }
+        subtotalCents:
+          type: integer
+          description: (ajouté en 1.1.0) Somme des lignes avant remise, en centimes
+          example: 2300
+        discountCents:
+          type: integer
+          description: (ajouté en 1.1.0) Remise appliquée, en centimes. 0 sans code promo
+          example: 230
+        promoCode:
+          type: string
+          nullable: true
+          description: (ajouté en 1.1.0) Code promo utilisé, null sinon
+          example: BIENVENUE10
+        totalCents:
+          type: integer
+          description: Prix final payé, en centimes (après remise)
+          example: 2070
         currency: { type: string, example: EUR }
         createdAt: { type: string, format: date-time }
 
@@ -231,6 +252,13 @@ components:
             properties:
               dishId: { type: integer, minimum: 1, example: 31 }
               quantity: { type: integer, minimum: 1, maximum: 99, example: 2 }
+        promoCode:
+          type: string
+          maxLength: 30
+          description: |
+            (ajouté en 1.1.0) Facultatif. Sans ce champ, la commande est créée exactement comme en 1.0.0.
+            Un code inconnu ou expiré renvoie 422.
+          example: BIENVENUE10
 
     Payment:
       type: object
@@ -282,7 +310,7 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Error" }
     Unprocessable:
-      description: Requête lisible mais impossible à traiter (panier vide, plat d'un autre restaurant…)
+      description: Requête lisible mais impossible à traiter (panier vide, plat d'un autre restaurant, code promo inconnu ou expiré…)
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Error" }

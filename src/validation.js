@@ -60,5 +60,9 @@ export function checkCreateOrderShape(body) {
       }
     });
   }
+  if (body.promoCode !== undefined && body.promoCode !== null &&
+      (typeof body.promoCode !== 'string' || body.promoCode.trim() === '' || body.promoCode.length > 30)) {
+    errors.push({ field: 'promoCode', message: 'texte de 1 à 30 caractères, facultatif' });
+  }
   if (errors.length) throw badRequest('Le corps de la commande contient des champs invalides.', errors);
 }

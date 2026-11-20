@@ -70,7 +70,26 @@ export function createSchema(db) {
       response_body TEXT NOT NULL,
       created_at    TEXT NOT NULL
     );
+
+    -- Étape 7 : codes promo
+    CREATE TABLE IF NOT EXISTS promo_codes (
+      code        TEXT PRIMARY KEY,
+      percent_off INTEGER NOT NULL CHECK (percent_off BETWEEN 1 AND 100),
+      expires_at  TEXT
+    );
   `);
+
+  // Étape 7 : migration sans casse. On ajoute des colonnes à orders, on ne touche pas aux anciennes.
+  // Pour les commandes existantes : pas de remise, sous-total = total.
+  const columns = db.prepare('PRAGMA table_info(orders)').all().map((c) => c.name);
+  if (!columns.includes('subtotal_cents')) {
+    db.exec(`
+      ALTER TABLE orders ADD COLUMN subtotal_cents INTEGER;
+      ALTER TABLE orders ADD COLUMN discount_cents INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE orders ADD COLUMN promo_code TEXT;
+      UPDATE orders SET subtotal_cents = total_cents WHERE subtotal_cents IS NULL;
+    `);
+  }
 }
 
 // Exécute fn dans une transaction : tout est enregistré, ou rien.

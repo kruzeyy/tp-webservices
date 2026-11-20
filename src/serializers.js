@@ -36,6 +36,10 @@ export function toOrder(row, items) {
       quantity: it.quantity,
       unitPriceCents: it.unit_price_cents,
     })),
+    // Étape 7 : trois champs ajoutés. totalCents garde son sens : le prix final payé.
+    subtotalCents: row.subtotal_cents ?? row.total_cents,
+    discountCents: row.discount_cents ?? 0,
+    promoCode: row.promo_code ?? null,
     totalCents: row.total_cents,
     currency: 'EUR',
     createdAt: row.created_at,
