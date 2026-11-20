@@ -59,6 +59,9 @@ export function seedDatabase(db, { restaurants = 20, users = 300, orders = 5000,
       dishesByRestaurant[r] = list;
     }
 
+    const insertCourier = db.prepare('INSERT INTO couriers (first_name) VALUES (?)');
+    for (let c = 1; c <= 10; c++) insertCourier.run(pick(FIRST_NAMES));
+
     const insertPromo = db.prepare('INSERT INTO promo_codes (code, percent_off, expires_at) VALUES (?, ?, ?)');
     insertPromo.run('BIENVENUE10', 10, null);
     insertPromo.run('MIAM20', 20, '2027-06-30T23:59:59.000Z');
@@ -96,5 +99,5 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const db = openDb(path);
   seedDatabase(db);
   const count = (table) => db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
-  console.log(`Base ${path} créée : ${count('restaurants')} restaurants, ${count('dishes')} plats, ${count('users')} utilisateurs, ${count('orders')} commandes, ${count('payments')} paiements, ${count('promo_codes')} codes promo.`);
+  console.log(`Base ${path} créée : ${count('restaurants')} restaurants, ${count('dishes')} plats, ${count('users')} utilisateurs, ${count('orders')} commandes, ${count('payments')} paiements, ${count('promo_codes')} codes promo, ${count('couriers')} livreurs.`);
 }

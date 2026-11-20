@@ -1,0 +1,31 @@
+# 200 requêtes du client A (clé boucle-A) : nombre de réponses par code
+ 100 200
+ 100 429
+
+$ curl http://localhost:3001/v1/orders
+# Réponse 429 complète (avec Retry-After)
+HTTP/1.1 429 Too Many Requests
+ratelimit-limit: 100
+ratelimit-remaining: 0
+retry-after: 59
+content-type: application/problem+json; charset=utf-8
+content-length: 149
+Date: Fri, 20 Nov 2026 10:37:42 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"type":"rate-limited","title":"Trop de requêtes","status":429,"detail":"Limite de 100 requêtes par minute atteinte. Réessayez dans 59 secondes."}
+
+$ curl http://localhost:3001/v1/orders?limit=1
+# Pendant ce temps, le client B passe
+HTTP/1.1 200 OK
+ratelimit-limit: 100
+ratelimit-remaining: 99
+content-type: application/json; charset=utf-8
+content-length: 178
+Date: Fri, 20 Nov 2026 10:37:42 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"data":[{"id":1,"restaurantId":9,"userId":18,"status":"paid","totalCents":6330,"currency":"EUR","createdAt":"2026-05-05T00:51:50.400Z"}],"pagination":{"limit":1,"nextCursor":1}}
+

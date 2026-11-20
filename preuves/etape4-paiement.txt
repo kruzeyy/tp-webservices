@@ -1,0 +1,72 @@
+$ curl -X POST http://localhost:3001/v1/orders/5003/payments -H Idempotency-Key: preuve-paiement-5003
+# Envoi n°1, même clé
+HTTP/1.1 201 Created
+ratelimit-limit: 100
+ratelimit-remaining: 98
+content-type: application/json; charset=utf-8
+content-length: 122
+Date: Fri, 20 Nov 2026 10:37:40 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"id":3975,"orderId":5003,"amountCents":1600,"currency":"EUR","status":"succeeded","createdAt":"2026-11-20T10:37:40.755Z"}
+
+$ curl -X POST http://localhost:3001/v1/orders/5003/payments -H Idempotency-Key: preuve-paiement-5003
+# Envoi n°2, même clé
+HTTP/1.1 201 Created
+ratelimit-limit: 100
+ratelimit-remaining: 97
+content-type: application/json; charset=utf-8
+content-length: 122
+Date: Fri, 20 Nov 2026 10:37:40 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"id":3975,"orderId":5003,"amountCents":1600,"currency":"EUR","status":"succeeded","createdAt":"2026-11-20T10:37:40.755Z"}
+
+$ curl -X POST http://localhost:3001/v1/orders/5003/payments -H Idempotency-Key: preuve-paiement-5003
+# Envoi n°3, même clé
+HTTP/1.1 201 Created
+ratelimit-limit: 100
+ratelimit-remaining: 96
+content-type: application/json; charset=utf-8
+content-length: 122
+Date: Fri, 20 Nov 2026 10:37:40 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"id":3975,"orderId":5003,"amountCents":1600,"currency":"EUR","status":"succeeded","createdAt":"2026-11-20T10:37:40.755Z"}
+
+$ curl -X POST http://localhost:3001/v1/orders/5003/payments
+# Sans clé -> 400
+HTTP/1.1 400 Bad Request
+ratelimit-limit: 100
+ratelimit-remaining: 95
+content-type: application/problem+json; charset=utf-8
+content-length: 283
+Date: Fri, 20 Nov 2026 10:37:40 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"type":"bad-request","title":"Requête invalide","status":400,"detail":"L'en-tête Idempotency-Key est obligatoire. Générez une clé unique (UUID) pour ce paiement et renvoyez la même clé en cas de réessai.","errors":[{"field":"Idempotency-Key","message":"en-tête manquant"}]}
+
+$ curl -X POST http://localhost:3001/v1/orders/5004/payments -H Idempotency-Key: preuve-paiement-5004
+# Autre clé, autre commande -> nouveau paiement
+HTTP/1.1 201 Created
+ratelimit-limit: 100
+ratelimit-remaining: 93
+content-type: application/json; charset=utf-8
+content-length: 121
+Date: Fri, 20 Nov 2026 10:37:40 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"id":3976,"orderId":5004,"amountCents":790,"currency":"EUR","status":"succeeded","createdAt":"2026-11-20T10:37:40.795Z"}
+
+# Table payments pour les commandes 5003 et 5004
+┌─────────┬──────┬──────────┬──────────────┬──────────┬─────────────┬────────────────────────┬────────────────────────────┐
+│ (index) │ id   │ order_id │ amount_cents │ currency │ status      │ idempotency_key        │ created_at                 │
+├─────────┼──────┼──────────┼──────────────┼──────────┼─────────────┼────────────────────────┼────────────────────────────┤
+│ 0       │ 3975 │ 5003     │ 1600         │ 'EUR'    │ 'succeeded' │ 'preuve-paiement-5003' │ '2026-11-20T10:37:40.755Z' │
+│ 1       │ 3976 │ 5004     │ 790          │ 'EUR'    │ 'succeeded' │ 'preuve-paiement-5004' │ '2026-11-20T10:37:40.795Z' │
+└─────────┴──────┴──────────┴──────────────┴──────────┴─────────────┴────────────────────────┴────────────────────────────┘

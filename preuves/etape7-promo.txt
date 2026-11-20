@@ -1,0 +1,41 @@
+$ curl -X POST http://localhost:3001/v1/restaurants/1/orders -H Content-Type: application/json -d {"userId":1,"items":[{"dishId":1,"quantity":2},{"dishId":3,"quantity":1}]}
+# Commande SANS code promo
+HTTP/1.1 201 Created
+ratelimit-limit: 100
+ratelimit-remaining: 99
+location: /v1/orders/5005
+content-type: application/json; charset=utf-8
+content-length: 384
+Date: Fri, 20 Nov 2026 10:37:42 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"id":5005,"status":"pending","restaurant":{"id":1,"name":"Chez Lucie"},"user":{"id":1,"firstName":"Tom"},"items":[{"dishId":1,"name":"Menu du jour","quantity":2,"unitPriceCents":390},{"dishId":3,"name":"Formule midi","quantity":1,"unitPriceCents":790}],"subtotalCents":1570,"discountCents":0,"promoCode":null,"totalCents":1570,"currency":"EUR","createdAt":"2026-11-20T10:37:42.239Z"}
+
+$ curl -X POST http://localhost:3001/v1/restaurants/1/orders -H Content-Type: application/json -d {"userId":1,"items":[{"dishId":1,"quantity":2},{"dishId":3,"quantity":1}],"promoCode":"BIENVENUE10"}
+# Même commande AVEC BIENVENUE10
+HTTP/1.1 201 Created
+ratelimit-limit: 100
+ratelimit-remaining: 98
+location: /v1/orders/5006
+content-type: application/json; charset=utf-8
+content-length: 395
+Date: Fri, 20 Nov 2026 10:37:42 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"id":5006,"status":"pending","restaurant":{"id":1,"name":"Chez Lucie"},"user":{"id":1,"firstName":"Tom"},"items":[{"dishId":1,"name":"Menu du jour","quantity":2,"unitPriceCents":390},{"dishId":3,"name":"Formule midi","quantity":1,"unitPriceCents":790}],"subtotalCents":1570,"discountCents":157,"promoCode":"BIENVENUE10","totalCents":1413,"currency":"EUR","createdAt":"2026-11-20T10:37:42.247Z"}
+
+$ curl -X POST http://localhost:3001/v1/restaurants/1/orders -H Content-Type: application/json -d {"userId":1,"items":[{"dishId":1,"quantity":1}],"promoCode":"ETE2026"}
+# Code expiré -> 422
+HTTP/1.1 422 Unprocessable Entity
+ratelimit-limit: 100
+ratelimit-remaining: 97
+content-type: application/problem+json; charset=utf-8
+content-length: 249
+Date: Fri, 20 Nov 2026 10:37:42 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"type":"unprocessable","title":"Requête impossible à traiter","status":422,"detail":"Le code promo \"ETE2026\" n'existe pas ou a expiré. Retirez-le ou utilisez un autre code.","errors":[{"field":"promoCode","message":"code inconnu ou expiré"}]}
+

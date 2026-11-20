@@ -1,0 +1,45 @@
+$ curl http://localhost:3001/v1/users/1
+# Profil de l'utilisateur 1
+HTTP/1.1 200 OK
+ratelimit-limit: 100
+ratelimit-remaining: 99
+content-type: application/json; charset=utf-8
+content-length: 100
+Date: Fri, 20 Nov 2026 10:37:40 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"id":1,"firstName":"Tom","lastName":"Laurent","city":"Lyon","createdAt":"2025-06-23T00:00:00.000Z"}
+
+# Colonnes de la table users
+┌─────────┬─────────────────┬───────────┐
+│ (index) │ name            │ type      │
+├─────────┼─────────────────┼───────────┤
+│ 0       │ 'id'            │ 'INTEGER' │
+│ 1       │ 'first_name'    │ 'TEXT'    │
+│ 2       │ 'last_name'     │ 'TEXT'    │
+│ 3       │ 'city'          │ 'TEXT'    │
+│ 4       │ 'email'         │ 'TEXT'    │
+│ 5       │ 'phone'         │ 'TEXT'    │
+│ 6       │ 'password_hash' │ 'TEXT'    │
+│ 7       │ 'created_at'    │ 'TEXT'    │
+└─────────┴─────────────────┴───────────┘
+# Ligne en base de l'utilisateur 1
+┌─────────┬────┬─────────────────────────────┬──────────────────┬─────────────────────────────────────┐
+│ (index) │ id │ email                       │ phone            │ password_hash                       │
+├─────────┼────┼─────────────────────────────┼──────────────────┼─────────────────────────────────────┤
+│ 0       │ 1  │ 'tom.laurent.1@example.com' │ '06 86 70 25 57' │ 'scrypt$163204ffbb20d1$a9337360...' │
+└─────────┴────┴─────────────────────────────┴──────────────────┴─────────────────────────────────────┘
+$ curl http://localhost:3001/v1/orders/1
+# Une commande ne contient que id et firstName de l'utilisateur
+HTTP/1.1 200 OK
+ratelimit-limit: 100
+ratelimit-remaining: 98
+content-type: application/json; charset=utf-8
+content-length: 523
+Date: Fri, 20 Nov 2026 10:37:40 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"id":1,"status":"paid","restaurant":{"id":9,"name":"Curry House"},"user":{"id":18,"firstName":"Tom"},"items":[{"dishId":67,"name":"Formule midi","quantity":1,"unitPriceCents":890},{"dishId":66,"name":"Plat signature","quantity":1,"unitPriceCents":1290},{"dishId":68,"name":"Salade","quantity":2,"unitPriceCents":1400},{"dishId":71,"name":"Entrée du chef","quantity":3,"unitPriceCents":450}],"subtotalCents":6330,"discountCents":0,"promoCode":null,"totalCents":6330,"currency":"EUR","createdAt":"2026-05-05T00:51:50.400Z"}
+

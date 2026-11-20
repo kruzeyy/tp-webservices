@@ -1,0 +1,72 @@
+$ curl http://localhost:3001/v1/orders?limit=3
+# Besoin 1 : lister les commandes
+HTTP/1.1 200 OK
+ratelimit-limit: 100
+ratelimit-remaining: 99
+content-type: application/json; charset=utf-8
+content-length: 439
+Date: Fri, 20 Nov 2026 10:37:40 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"data":[{"id":1,"restaurantId":9,"userId":18,"status":"paid","totalCents":6330,"currency":"EUR","createdAt":"2026-05-05T00:51:50.400Z"},{"id":2,"restaurantId":19,"userId":254,"status":"paid","totalCents":2890,"currency":"EUR","createdAt":"2026-05-05T01:43:40.800Z"},{"id":3,"restaurantId":13,"userId":187,"status":"paid","totalCents":12920,"currency":"EUR","createdAt":"2026-05-05T02:35:31.200Z"}],"pagination":{"limit":3,"nextCursor":3}}
+
+$ curl http://localhost:3001/v1/orders/1
+# Besoin 2 : consulter une commande
+HTTP/1.1 200 OK
+ratelimit-limit: 100
+ratelimit-remaining: 98
+content-type: application/json; charset=utf-8
+content-length: 523
+Date: Fri, 20 Nov 2026 10:37:40 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"id":1,"status":"paid","restaurant":{"id":9,"name":"Curry House"},"user":{"id":18,"firstName":"Tom"},"items":[{"dishId":67,"name":"Formule midi","quantity":1,"unitPriceCents":890},{"dishId":66,"name":"Plat signature","quantity":1,"unitPriceCents":1290},{"dishId":68,"name":"Salade","quantity":2,"unitPriceCents":1400},{"dishId":71,"name":"Entrée du chef","quantity":3,"unitPriceCents":450}],"subtotalCents":6330,"discountCents":0,"promoCode":null,"totalCents":6330,"currency":"EUR","createdAt":"2026-05-05T00:51:50.400Z"}
+
+$ curl -X POST http://localhost:3001/v1/restaurants/1/orders -H Content-Type: application/json -d {"userId":1,"items":[{"dishId":1,"quantity":2},{"dishId":3,"quantity":1}]}
+# Besoin 3 : créer une commande -> 201 + Location
+HTTP/1.1 201 Created
+ratelimit-limit: 100
+ratelimit-remaining: 97
+location: /v1/orders/5001
+content-type: application/json; charset=utf-8
+content-length: 384
+Date: Fri, 20 Nov 2026 10:37:40 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"id":5001,"status":"pending","restaurant":{"id":1,"name":"Chez Lucie"},"user":{"id":1,"firstName":"Tom"},"items":[{"dishId":1,"name":"Menu du jour","quantity":2,"unitPriceCents":390},{"dishId":3,"name":"Formule midi","quantity":1,"unitPriceCents":790}],"subtotalCents":1570,"discountCents":0,"promoCode":null,"totalCents":1570,"currency":"EUR","createdAt":"2026-11-20T10:37:40.554Z"}
+
+$ curl -X POST http://localhost:3001/v1/orders/5002/payments -H Idempotency-Key: preuve-e1-5002
+# Besoin 4 : payer une commande
+HTTP/1.1 201 Created
+ratelimit-limit: 100
+ratelimit-remaining: 95
+content-type: application/json; charset=utf-8
+content-length: 122
+Date: Fri, 20 Nov 2026 10:37:40 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"id":3974,"orderId":5002,"amountCents":1800,"currency":"EUR","status":"succeeded","createdAt":"2026-11-20T10:37:40.574Z"}
+
+$ curl http://localhost:3001/v1/users/1
+# Besoin 5 : profil d'un utilisateur
+HTTP/1.1 200 OK
+ratelimit-limit: 100
+ratelimit-remaining: 94
+content-type: application/json; charset=utf-8
+content-length: 100
+Date: Fri, 20 Nov 2026 10:37:40 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"id":1,"firstName":"Tom","lastName":"Laurent","city":"Lyon","createdAt":"2025-06-23T00:00:00.000Z"}
+
+# Contenu de la base
+┌─────────┬─────────────┬───────────┬──────────────┐
+│ (index) │ restaurants │ commandes │ utilisateurs │
+├─────────┼─────────────┼───────────┼──────────────┤
+│ 0       │ 20          │ 5002      │ 300          │
+└─────────┴─────────────┴───────────┴──────────────┘

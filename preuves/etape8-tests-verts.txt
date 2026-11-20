@@ -1,0 +1,44 @@
+$ npm test
+
+> miamzy-api@1.0.0 test
+> node --disable-warning=ExperimentalWarning --test --test-reporter=spec test/*.test.js
+
+▶ Paiement idempotent
+  ✔ le même paiement envoyé 3 fois avec la même clé ne débite qu'une fois et renvoie 3 réponses identiques (14.605417ms)
+  ✔ une clé différente crée bien un nouveau paiement (1.747083ms)
+  ✔ un paiement sans clé est refusé avec un message clair, et rien n'est payé (1.757ms)
+✔ Paiement idempotent (93.864333ms)
+▶ Liste plafonnée
+  ✔ sans paramètre : une page de 20, et la page suivante continue après (2.810333ms)
+  ✔ demander 100 000 éléments est refusé, et la base ne lit rien (0.279375ms)
+  ✔ avec le maximum (100), la base ne lit que la page demandée (0.499125ms)
+✔ Liste plafonnée (37.470666ms)
+▶ Profil sans fuite
+  ✔ la table contient e-mail, téléphone et mot de passe haché, mais le profil n'en renvoie aucun (2.018583ms)
+  ✔ une commande ne renvoie pas non plus l'utilisateur complet (0.31675ms)
+✔ Profil sans fuite (35.135167ms)
+▶ Erreurs
+  ✔ une commande qui n'existe pas : 404 au format commun (2.249667ms)
+  ✔ panier vide : 422 qui dit quoi corriger (0.891625ms)
+  ✔ JSON illisible : 400, jamais 500 (0.44225ms)
+  ✔ toutes les erreurs ont exactement la même forme (0.754708ms)
+✔ Erreurs (36.974042ms)
+▶ Rate limit
+  ✔ au-delà de la limite : 429 avec Retry-After, sans toucher la base, et un autre client passe (2.620792ms)
+✔ Rate limit (36.061917ms)
+▶ Code promo (étape 7)
+  ✔ avec BIENVENUE10, le total baisse de 10 % une seule fois (2.528208ms)
+  ✔ sans code, la commande est identique à avant (mêmes champs, même total) (0.520416ms)
+  ✔ un code expiré est refusé (422), pas ignoré en silence (0.337542ms)
+✔ Code promo (étape 7) (38.502ms)
+▶ Position du livreur (bonus)
+  ✔ un livreur qui envoie trop reçoit des 429, un autre livreur n'est pas gêné (4.666792ms)
+✔ Position du livreur (bonus) (37.732375ms)
+ℹ tests 17
+ℹ suites 7
+ℹ pass 17
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 474.275584

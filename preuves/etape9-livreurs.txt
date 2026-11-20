@@ -1,0 +1,30 @@
+# Livreur 1 bugue : 50 positions envoyées en même temps
+   5 200
+  45 429
+
+$ curl -X PUT http://localhost:3001/v1/couriers/2/position -H Content-Type: application/json -d {"lat":45.764,"lng":4.835}
+# Livreur 2, en même temps, envoie normalement
+HTTP/1.1 200 OK
+ratelimit-limit: 5
+ratelimit-remaining: 4
+content-type: application/json; charset=utf-8
+content-length: 79
+Date: Fri, 20 Nov 2026 10:37:42 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"courierId":2,"lat":45.764,"lng":4.835,"updatedAt":"2026-11-20T10:37:42.349Z"}
+
+$ curl http://localhost:3001/v1/couriers/2/position
+# Un client lit la position du livreur 2
+HTTP/1.1 200 OK
+ratelimit-limit: 100
+ratelimit-remaining: 99
+content-type: application/json; charset=utf-8
+content-length: 79
+Date: Fri, 20 Nov 2026 10:37:42 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"courierId":2,"lat":45.764,"lng":4.835,"updatedAt":"2026-11-20T10:37:42.349Z"}
+

@@ -1,0 +1,45 @@
+$ curl http://localhost:3001/v1/orders
+# Sans paramètre : 20 commandes et un nextCursor
+HTTP/1.1 200 OK
+ratelimit-limit: 100
+ratelimit-remaining: 99
+content-type: application/json; charset=utf-8
+content-length: 2652
+Date: Fri, 20 Nov 2026 10:37:40 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"data":[{"id":1,"restaurantId":9,"userId":18,"status":"paid","totalCents":6330,"currency":"EUR","createdAt":"2026-05-05T00:51:50.400Z"},{"id":2,"restaurantId":19,"userId":254,"status":"paid","totalCents":2890,"currency":"EUR","createdAt":"2026-05-05T01:43:40.800Z"},{"id":3,"restaurantId":13,"userId":187,"status":"paid","totalCents":12920,"currency":"EUR","createdAt":"2026-05-05T02:35:31.200Z"},{"id":4,"restaurantId":6,"userId":237,"status":"paid","totalCents":990,"currency":"EUR","createdAt":"2026-05-05T03:27:21.600Z"},{"id":5,"restaurantId":8,"userId":200,"status":"paid","totalCents":5370,"currency":"EUR","createdAt":"2026-05-05T04:19:12.000Z"},{"id":6,"restaurantId":9,"userId":22,"status":"pending","totalCents":2250,"currency":"EUR","createdAt":"2026-05-05T05:11:02.400Z"},{"id":7,"restaurantId":10,"userId":66,"status":"paid","totalCents":10350,"currency":"EUR","createdAt":"2026-05-05T06:02:52.800Z"},{"id":8,"restaurantId":20,"userId":177,"status":"paid","totalCents":2850,"currency":"EUR","createdAt":"2026-05-05T06:54:43.200Z"},{"id":9,"restaurantId":14,"userId":125,"status":"paid","totalCents":990,"currency":"EUR","createdAt":"2026-05-05T07:46:33.600Z"},{"id":10,"restaurantId":2,"userId":135,"status":"paid","totalCents":9270,"currency":"EUR","createdAt":"2026-05-05T08:38:24.000Z"},{"id":11,"restaurantId":7,"userId":167,"status":"paid","totalCents":3080,"currency":"EUR","createdAt":"2026-05-05T09:30:14.400Z"},{"id":12,"restaurantId":4,"userId":120,"status":"paid","totalCents":7000,"currency":"EUR","createdAt":"2026-05-05T10:22:04.800Z"},{"id":13,"restaurantId":10,"userId":7,"status":"paid","totalCents":5470,"currency":"EUR","createdAt":"2026-05-05T11:13:55.200Z"},{"id":14,"restaurantId":11,"userId":204,"status":"paid","totalCents":2650,"currency":"EUR","createdAt":"2026-05-05T12:05:45.600Z"},{"id":15,"restaurantId":11,"userId":282,"status":"pending","totalCents":3000,"currency":"EUR","createdAt":"2026-05-05T12:57:36.000Z"},{"id":16,"restaurantId":8,"userId":19,"status":"paid","totalCents":8310,"currency":"EUR","createdAt":"2026-05-05T13:49:26.400Z"},{"id":17,"restaurantId":7,"userId":233,"status":"paid","totalCents":6030,"currency":"EUR","createdAt":"2026-05-05T14:41:16.800Z"},{"id":18,"restaurantId":18,"userId":7,"status":"paid","totalCents":12230,"currency":"EUR","createdAt":"2026-05-05T15:33:07.200Z"},{"id":19,"restaurantId":16,"userId":103,"status":"paid","totalCents":4660,"currency":"EUR","createdAt":"2026-05-05T16:24:57.600Z"},{"id":20,"restaurantId":7,"userId":172,"status":"paid","totalCents":3390,"currency":"EUR","createdAt":"2026-05-05T17:16:48.000Z"}],"pagination":{"limit":20,"nextCursor":20}}
+
+$ curl http://localhost:3001/v1/orders?cursor=20&limit=5
+# Page suivante
+HTTP/1.1 200 OK
+ratelimit-limit: 100
+ratelimit-remaining: 98
+content-type: application/json; charset=utf-8
+content-length: 706
+Date: Fri, 20 Nov 2026 10:37:40 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"data":[{"id":21,"restaurantId":18,"userId":201,"status":"paid","totalCents":4650,"currency":"EUR","createdAt":"2026-05-05T18:08:38.400Z"},{"id":22,"restaurantId":2,"userId":254,"status":"paid","totalCents":1500,"currency":"EUR","createdAt":"2026-05-05T19:00:28.800Z"},{"id":23,"restaurantId":14,"userId":73,"status":"paid","totalCents":5880,"currency":"EUR","createdAt":"2026-05-05T19:52:19.200Z"},{"id":24,"restaurantId":11,"userId":183,"status":"pending","totalCents":7480,"currency":"EUR","createdAt":"2026-05-05T20:44:09.600Z"},{"id":25,"restaurantId":17,"userId":52,"status":"paid","totalCents":7150,"currency":"EUR","createdAt":"2026-05-05T21:36:00.000Z"}],"pagination":{"limit":5,"nextCursor":25}}
+
+$ curl http://localhost:3001/v1/orders?limit=100000
+# Demande de 100 000 éléments -> refusée
+HTTP/1.1 400 Bad Request
+ratelimit-limit: 100
+ratelimit-remaining: 97
+content-type: application/problem+json; charset=utf-8
+content-length: 244
+Date: Fri, 20 Nov 2026 10:37:40 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"type":"bad-request","title":"Requête invalide","status":400,"detail":"limit doit être un entier entre 1 et 100 (reçu : \"100000\"). Pour aller plus loin, utilisez nextCursor.","errors":[{"field":"limit","message":"entier entre 1 et 100"}]}
+
+# Plan d'exécution SQLite de la requête de liste
+┌─────────┬────┬────────┬─────────┬─────────────────────────────────────────────────────┐
+│ (index) │ id │ parent │ notused │ detail                                              │
+├─────────┼────┼────────┼─────────┼─────────────────────────────────────────────────────┤
+│ 0       │ 4  │ 0      │ 196     │ 'SEARCH orders USING INTEGER PRIMARY KEY (rowid>?)' │
+└─────────┴────┴────────┴─────────┴─────────────────────────────────────────────────────┘

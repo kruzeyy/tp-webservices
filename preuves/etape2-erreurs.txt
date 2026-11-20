@@ -1,0 +1,64 @@
+$ curl http://localhost:3001/v1/orders/999999
+# Commande inexistante -> 404
+HTTP/1.1 404 Not Found
+ratelimit-limit: 100
+ratelimit-remaining: 99
+content-type: application/problem+json; charset=utf-8
+content-length: 109
+Date: Fri, 20 Nov 2026 10:37:40 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"type":"not-found","title":"Ressource introuvable","status":404,"detail":"La commande 999999 n'existe pas."}
+
+$ curl -X POST http://localhost:3001/v1/restaurants/1/orders -H Content-Type: application/json -d {"userId":1,"items":[]}
+# Panier vide -> 422
+HTTP/1.1 422 Unprocessable Entity
+ratelimit-limit: 100
+ratelimit-remaining: 98
+content-type: application/problem+json; charset=utf-8
+content-length: 251
+Date: Fri, 20 Nov 2026 10:37:40 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"type":"unprocessable","title":"Requête impossible à traiter","status":422,"detail":"Le panier est vide : ajoutez au moins un plat dans \"items\".","errors":[{"field":"items","message":"au moins un plat, ex. [{ \"dishId\": 1, \"quantity\": 2 }]"}]}
+
+$ curl -X POST http://localhost:3001/v1/restaurants/1/orders -H Content-Type: application/json -d {"userId":1,
+# JSON illisible -> 400 (pas 500)
+HTTP/1.1 400 Bad Request
+ratelimit-limit: 100
+ratelimit-remaining: 97
+connection: close
+content-type: application/problem+json; charset=utf-8
+content-length: 177
+Date: Fri, 20 Nov 2026 10:37:40 GMT
+
+{"type":"invalid-json","title":"JSON illisible","status":400,"detail":"Le corps n'est pas du JSON valide : Body is not valid JSON but content-type is set to 'application/json'"}
+
+$ curl -X POST http://localhost:3001/v1/restaurants/1/orders -H Content-Type: application/json -d {"userId":"x","items":[{"dishId":1}]}
+# Champs invalides -> 400 avec le détail par champ
+HTTP/1.1 400 Bad Request
+ratelimit-limit: 100
+ratelimit-remaining: 96
+content-type: application/problem+json; charset=utf-8
+content-length: 261
+Date: Fri, 20 Nov 2026 10:37:40 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"type":"bad-request","title":"Requête invalide","status":400,"detail":"Le corps de la commande contient des champs invalides.","errors":[{"field":"userId","message":"entier positif obligatoire"},{"field":"items[0].quantity","message":"entier entre 1 et 99"}]}
+
+$ curl http://localhost:3001/v1/orders/abc
+# Identifiant invalide -> 400
+HTTP/1.1 400 Bad Request
+ratelimit-limit: 100
+ratelimit-remaining: 95
+content-type: application/problem+json; charset=utf-8
+content-length: 196
+Date: Fri, 20 Nov 2026 10:37:40 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"type":"bad-request","title":"Requête invalide","status":400,"detail":"orderId doit être un entier positif (reçu : \"abc\").","errors":[{"field":"orderId","message":"entier positif attendu"}]}
+

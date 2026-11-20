@@ -79,6 +79,20 @@ export function createSchema(db) {
     );
   `);
 
+  // Étape 9 (bonus) : livreurs et dernière position connue (une ligne par livreur).
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS couriers (
+      id         INTEGER PRIMARY KEY,
+      first_name TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS courier_positions (
+      courier_id INTEGER PRIMARY KEY REFERENCES couriers(id),
+      lat        REAL NOT NULL,
+      lng        REAL NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+  `);
+
   // Étape 7 : migration sans casse. On ajoute des colonnes à orders, on ne touche pas aux anciennes.
   // Pour les commandes existantes : pas de remise, sous-total = total.
   const columns = db.prepare('PRAGMA table_info(orders)').all().map((c) => c.name);

@@ -1,0 +1,97 @@
+# Sabotage volontaire dans src/routes/payments.js :
+diff --git a/src/routes/payments.js b/src/routes/payments.js
+index 028c13b..3903d1d 100644
+--- a/src/routes/payments.js
++++ b/src/routes/payments.js
+@@ -43,7 +43,7 @@ export default async function paymentsRoutes(app) {
+ 
+     // 3. Clé déjà vue : on ne refait rien, on renvoie la réponse enregistrée.
+     const saved = db.prepare('SELECT order_id, status_code, response_body FROM idempotency_keys WHERE key = ?').get(key);
+-    if (saved) {
++    if (false && saved) { // SABOTAGE : on ignore la clé déjà vue
+       if (saved.order_id !== orderId) {
+         throw unprocessable(
+           `Cette Idempotency-Key a déjà servi pour la commande ${saved.order_id}. Utilisez une nouvelle clé pour un nouveau paiement.`,
+
+$ npm test
+
+> miamzy-api@1.0.0 test
+> node --disable-warning=ExperimentalWarning --test --test-reporter=spec test/*.test.js
+
+▶ Paiement idempotent
+  ✖ le même paiement envoyé 3 fois avec la même clé ne débite qu'une fois et renvoie 3 réponses identiques (13.295291ms)
+    AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+    
+    409 !== 201
+    
+        at TestContext.<anonymous> (file:///Users/maxime/tp-webservices/test/api.test.js:72:41)
+        at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+        at async Test.run (node:internal/test_runner/test:932:9)
+        at async Promise.all (index 0)
+        at async Suite.run (node:internal/test_runner/test:1310:7)
+        at async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3) {
+      generatedMessage: true,
+      code: 'ERR_ASSERTION',
+      actual: 409,
+      expected: 201,
+      operator: 'strictEqual'
+    }
+
+  ✔ une clé différente crée bien un nouveau paiement (2.054542ms)
+  ✔ un paiement sans clé est refusé avec un message clair, et rien n'est payé (1.605833ms)
+✖ Paiement idempotent (65.071417ms)
+▶ Liste plafonnée
+  ✔ sans paramètre : une page de 20, et la page suivante continue après (3.065125ms)
+  ✔ demander 100 000 éléments est refusé, et la base ne lit rien (0.291166ms)
+  ✔ avec le maximum (100), la base ne lit que la page demandée (0.487708ms)
+✔ Liste plafonnée (37.711917ms)
+▶ Profil sans fuite
+  ✔ la table contient e-mail, téléphone et mot de passe haché, mais le profil n'en renvoie aucun (2.380209ms)
+  ✔ une commande ne renvoie pas non plus l'utilisateur complet (0.317958ms)
+✔ Profil sans fuite (36.046666ms)
+▶ Erreurs
+  ✔ une commande qui n'existe pas : 404 au format commun (2.648625ms)
+  ✔ panier vide : 422 qui dit quoi corriger (0.874333ms)
+  ✔ JSON illisible : 400, jamais 500 (0.488417ms)
+  ✔ toutes les erreurs ont exactement la même forme (0.938917ms)
+✔ Erreurs (38.251208ms)
+▶ Rate limit
+  ✔ au-delà de la limite : 429 avec Retry-After, sans toucher la base, et un autre client passe (3.027417ms)
+✔ Rate limit (38.659417ms)
+▶ Code promo (étape 7)
+  ✔ avec BIENVENUE10, le total baisse de 10 % une seule fois (2.418125ms)
+  ✔ sans code, la commande est identique à avant (mêmes champs, même total) (0.652084ms)
+  ✔ un code expiré est refusé (422), pas ignoré en silence (0.339208ms)
+✔ Code promo (étape 7) (38.742958ms)
+▶ Position du livreur (bonus)
+  ✔ un livreur qui envoie trop reçoit des 429, un autre livreur n'est pas gêné (4.424084ms)
+✔ Position du livreur (bonus) (38.116708ms)
+ℹ tests 17
+ℹ suites 7
+ℹ pass 16
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 379.653541
+
+✖ failing tests:
+
+test at test/api.test.js:59:3
+✖ le même paiement envoyé 3 fois avec la même clé ne débite qu'une fois et renvoie 3 réponses identiques (13.295291ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  409 !== 201
+  
+      at TestContext.<anonymous> (file:///Users/maxime/tp-webservices/test/api.test.js:72:41)
+      at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+      at async Test.run (node:internal/test_runner/test:932:9)
+      at async Promise.all (index 0)
+      at async Suite.run (node:internal/test_runner/test:1310:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 409,
+    expected: 201,
+    operator: 'strictEqual'
+  }

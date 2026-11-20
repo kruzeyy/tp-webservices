@@ -159,8 +159,53 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
 
+  /couriers/{courierId}/position:
+    put:
+      summary: (Bonus) Envoyer la position d'un livreur
+      description: |
+        Remplace la dernière position connue du livreur (on ne garde pas l'historique).
+        Limite par livreur : 5 envois toutes les 10 secondes (usage normal : 1 toutes les 5 s).
+      parameters:
+        - $ref: "#/components/parameters/CourierId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lat, lng]
+              properties:
+                lat: { type: number, minimum: -90, maximum: 90, example: 47.218 }
+                lng: { type: number, minimum: -180, maximum: 180, example: -1.553 }
+      responses:
+        "200":
+          description: Position enregistrée
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CourierPosition" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+    get:
+      summary: (Bonus) Lire la dernière position d'un livreur
+      parameters:
+        - $ref: "#/components/parameters/CourierId"
+      responses:
+        "200":
+          description: Dernière position connue
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CourierPosition" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
 components:
   parameters:
+    CourierId:
+      name: courierId
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
     OrderId:
       name: orderId
       in: path
@@ -279,6 +324,14 @@ components:
         lastName: { type: string, example: Benali }
         city: { type: string, example: Nantes }
         createdAt: { type: string, format: date-time }
+
+    CourierPosition:
+      type: object
+      properties:
+        courierId: { type: integer, example: 1 }
+        lat: { type: number, example: 47.218 }
+        lng: { type: number, example: -1.553 }
+        updatedAt: { type: string, format: date-time }
 
     Error:
       description: Format unique de toutes les erreurs (inspiré de la RFC 9457)
