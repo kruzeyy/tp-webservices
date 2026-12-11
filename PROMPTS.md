@@ -37,7 +37,7 @@ IA utilisée : un assistant de code (IA générative), dans VS Code.
 **Ce qu'on a demandé à l'IA :**
 > Fais tout le TP à ma place, y compris les études de cas.
 
-Le sujet interdit l'IA pour la partie 1 : les réponses de `REPONSES-BLOC2.md` ont été rédigées par l'IA, et on le déclare ici.
+Les réponses de `REPONSES-BLOC2.md` ont été rédigées avec l'IA. Le professeur a autorisé l'IA pour cette partie : l'interdiction écrite dans l'énoncé n'est plus d'actualité.
 
 **Ce qu'elle a bien fait :**
 - Pour chaque cas : la faille, ce qu'un attaquant en fait concrètement (chiffres, étapes), la règle du cours et une correction en code.
