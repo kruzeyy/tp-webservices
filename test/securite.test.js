@@ -4,12 +4,14 @@ import assert from 'node:assert/strict';
 import { Writable } from 'node:stream';
 import { after, before, describe, test } from 'node:test';
 import jwt from 'jsonwebtoken';
+import { randomBytes } from 'node:crypto';
 import { buildApp } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
 import {
   ACCOUNTS, OAUTH_CLIENT_SECRET, TEST_SECRET, assertProblem, bearer, createOrder, login, loginAll, setup,
 } from './helpers.js';
 
+const wrongPassword = () => randomBytes(8).toString('hex'); // un mauvais mot de passe, tiré au hasard
 const b64url = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
 const signOpts = { algorithm: 'HS256', issuer: 'miamzy-api', audience: 'miamzy-api' };
 
@@ -81,15 +83,16 @@ describe('Règle 2 : on ne laisse jamais essayer à l\'infini (authentification)
   });
 
   test('mauvais mot de passe ou compte inexistant : exactement la même réponse', async () => {
-    const wrongPassword = await app.inject({ method: 'POST', url: '/v1/auth/login', payload: { email: ACCOUNTS.hugo.email, password: 'pas-le-bon' } });
-    const unknownEmail = await app.inject({ method: 'POST', url: '/v1/auth/login', payload: { email: 'personne@miamzy.test', password: 'pas-le-bon' } });
-    assert.equal(wrongPassword.statusCode, 401);
+    const wrong = wrongPassword();
+    const badPassword = await app.inject({ method: 'POST', url: '/v1/auth/login', payload: { email: ACCOUNTS.hugo.email, password: wrong } });
+    const unknownEmail = await app.inject({ method: 'POST', url: '/v1/auth/login', payload: { email: 'personne@miamzy.test', password: wrong } });
+    assert.equal(badPassword.statusCode, 401);
     assert.equal(unknownEmail.statusCode, 401);
-    assert.equal(wrongPassword.body, unknownEmail.body);
+    assert.equal(badPassword.body, unknownEmail.body);
   });
 
   test('inscription avec "role": "admin" : le compte est client, et aucun mot de passe lisible', async () => {
-    const password = 'mot-de-passe-long-42';
+    const password = randomBytes(12).toString('hex');
     const res = await app.inject({
       method: 'POST', url: '/v1/auth/register',
       payload: { email: 'pirate@mail.fr', password, firstName: 'Pi', lastName: 'Rate', city: 'Nantes', phone: '06 11 22 33 44', role: 'admin' },
@@ -381,7 +384,7 @@ describe('Bonus (étape 12) : le client donne lui-même son accord à une applic
   });
 
   test('Autoriser avec un mauvais mot de passe : 401, pas de code', async () => {
-    const res = await submit({ email: ACCOUNTS.lea.email, password: 'pas-le-bon', decision: 'allow' });
+    const res = await submit({ email: ACCOUNTS.lea.email, password: wrongPassword(), decision: 'allow' });
     assert.equal(res.statusCode, 401);
     assert.equal(res.headers.location, undefined);
     assert.match(res.body, /Identifiants incorrects/);

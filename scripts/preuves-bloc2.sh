@@ -39,7 +39,7 @@ forge() { node_eval "
 # call <fichier> <titre> <args curl...> : écrit la commande et la réponse complète (en-têtes + corps).
 call() {
   local file=$1 title=$2; shift 2
-  { echo "\$ curl $*" | sed -E 's/(Bearer )[A-Za-z0-9_-]{20}[A-Za-z0-9._-]*/\1<jeton>/g'
+  { echo "\$ curl $*" | sed -E 's/(Bearer )[A-Za-z0-9_-]{20}[A-Za-z0-9._-]*/\1<jeton>/g; s/"password":"[^"]*"/"password":"<mot de passe>"/g'
     echo "# $title"; curl -s -i "$@"; echo; echo; } >> "$OUT/$file"
 }
 login() { curl -s -X POST "$B/auth/login" -H 'Content-Type: application/json' -d "{\"email\":\"$1\",\"password\":\"$2\"}" | json accessToken; }
@@ -47,15 +47,19 @@ login() { curl -s -X POST "$B/auth/login" -H 'Content-Type: application/json' -d
 curl -s -o /dev/null "$B/restaurants" || { echo "L'API ne répond pas sur $B. Lancez npm start."; exit 1; }
 [ -f .env ] || { echo "Fichier .env absent : lancez npm run init-env."; exit 1; }
 ADMIN_PASSWORD=$(node_eval "process.loadEnvFile('.env'); console.log(process.env.ADMIN_PASSWORD)")
+DEMO=$(node_eval "process.loadEnvFile('.env'); console.log(process.env.DEMO_PASSWORD)")
+# Mots de passe des comptes créés pour la preuve, et mauvais mot de passe : tirés au hasard, jamais écrits ici.
+rnd() { node_eval "console.log(require('node:crypto').randomBytes(12).toString('hex'))"; }
+NEWPW=$(rnd); WRONG=$(rnd)
 # On ne supprime que les fichiers écrits par ce script (pas les captures du bonus ni la preuve des sabotages).
 for f in etape1-comptes etape2-connexion etape3-jetons-modifies etape4-chacun-ses-commandes etape5-routes-reservees \
          etape6-force-brute etape7-validation etape8-recherche etape9-secrets etape10-partenaire etape11-tests; do
   rm -f "$OUT/$f.txt"
 done
 
-LEA=$(login lea@miamzy.test demo-lea-2026)
-HUGO=$(login hugo@miamzy.test demo-hugo-2026)
-SAMIR=$(login samir@miamzy.test demo-samir-2026)
+LEA=$(login lea@miamzy.test "$DEMO")
+HUGO=$(login hugo@miamzy.test "$DEMO")
+SAMIR=$(login samir@miamzy.test "$DEMO")
 ADMIN=$(login admin@miamzy.test "$ADMIN_PASSWORD")
 [ -n "$LEA" ] && [ -n "$ADMIN" ] || { echo "Connexion impossible : relancez npm run seed puis npm start."; exit 1; }
 STAMP=$(date +%s)
@@ -63,19 +67,19 @@ STAMP=$(date +%s)
 # --- Étape 1 : comptes et rôles
 F=etape1-comptes.txt
 call $F "Inscription en envoyant \"role\": \"admin\" -> 201, le compte est client" -X POST "$B/auth/register" -H 'Content-Type: application/json' \
-  -d "{\"email\":\"pirate-$STAMP@mail.fr\",\"password\":\"mot-de-passe-long-42\",\"firstName\":\"Pi\",\"lastName\":\"Rate\",\"city\":\"Nantes\",\"phone\":\"06 11 22 33 44\",\"role\":\"admin\"}"
+  -d "{\"email\":\"pirate-$STAMP@mail.fr\",\"password\":\"$NEWPW\",\"firstName\":\"Pi\",\"lastName\":\"Rate\",\"city\":\"Nantes\",\"phone\":\"06 11 22 33 44\",\"role\":\"admin\"}"
 { echo "# Table users : comptes de démo et compte créé ci-dessus. Aucun mot de passe lisible (empreinte scrypt tronquée)"
   db "SELECT id, email, role, substr(password_hash, 1, 40) || '...' AS password_hash FROM users WHERE id <= 5 OR email LIKE 'pirate-%' ORDER BY id"
   echo "# Nombre de comptes par rôle"; db "SELECT role, COUNT(*) AS comptes FROM users GROUP BY role"; } >> "$OUT/$F"
-call $F "Connexion : la réponse ne contient aucun mot de passe" -X POST "$B/auth/login" -H 'Content-Type: application/json' -d '{"email":"lea@miamzy.test","password":"demo-lea-2026"}'
+call $F "Connexion : la réponse ne contient aucun mot de passe" -X POST "$B/auth/login" -H 'Content-Type: application/json' -d "{\"email\":\"lea@miamzy.test\",\"password\":\"$DEMO\"}"
 
 # --- Étape 2 : connexion et jeton
 F=etape2-connexion.txt
-call $F "Bons identifiants -> 200 et un jeton" -X POST "$B/auth/login" -H 'Content-Type: application/json' -d '{"email":"hugo@miamzy.test","password":"demo-hugo-2026"}'
+call $F "Bons identifiants -> 200 et un jeton" -X POST "$B/auth/login" -H 'Content-Type: application/json' -d "{\"email\":\"hugo@miamzy.test\",\"password\":\"$DEMO\"}"
 { echo "# Contenu du jeton de Léa, décodé (lisible par tous, mais signé) : exp - iat = 900 s = 15 minutes"
   node_eval "console.log(JSON.parse(Buffer.from(process.argv[1].split('.')[1], 'base64url')))" "$LEA"; echo; } >> "$OUT/$F"
-call $F "Mauvais mot de passe sur un compte qui existe -> 401" -X POST "$B/auth/login" -H 'Content-Type: application/json' -d '{"email":"admin@miamzy.test","password":"pas-le-bon"}'
-call $F "Compte qui n'existe pas -> 401, exactement le même message" -X POST "$B/auth/login" -H 'Content-Type: application/json' -d '{"email":"personne@miamzy.test","password":"pas-le-bon"}'
+call $F "Mauvais mot de passe sur un compte qui existe -> 401" -X POST "$B/auth/login" -H 'Content-Type: application/json' -d "{\"email\":\"admin@miamzy.test\",\"password\":\"$WRONG\"}"
+call $F "Compte qui n'existe pas -> 401, exactement le même message" -X POST "$B/auth/login" -H 'Content-Type: application/json' -d "{\"email\":\"personne@miamzy.test\",\"password\":\"$WRONG\"}"
 call $F "Sans jeton : lister les commandes -> 401" "$B/orders"
 call $F "Sans jeton : consulter une commande -> 401" "$B/orders/1"
 call $F "Sans jeton : créer une commande -> 401" -X POST "$B/restaurants/1/orders" -H 'Content-Type: application/json' -d '{"items":[{"dishId":1,"quantity":1}]}'
@@ -121,17 +125,17 @@ call $F "Samir, le livreur affecté, passe la commande $SO à \"delivered\" -> 2
 F=etape6-force-brute.txt
 TARGET="cible-$STAMP@miamzy.test"
 curl -s -o /dev/null -X POST "$B/auth/register" -H 'Content-Type: application/json' \
-  -d "{\"email\":\"$TARGET\",\"password\":\"le-bon-mot-de-passe\",\"firstName\":\"Ci\",\"lastName\":\"Ble\",\"city\":\"Lyon\",\"phone\":\"06 22 33 44 55\"}"
-echo "# Compte visé : $TARGET (mot de passe : le-bon-mot-de-passe)" >> "$OUT/$F"
+  -d "{\"email\":\"$TARGET\",\"password\":\"$NEWPW\",\"firstName\":\"Ci\",\"lastName\":\"Ble\",\"city\":\"Lyon\",\"phone\":\"06 22 33 44 55\"}"
+echo "# Compte visé : $TARGET (créé juste avant, avec un mot de passe aléatoire)" >> "$OUT/$F"
 for i in 1 2 3 4 5; do
-  call $F "Essai $i, mauvais mot de passe -> 401" -X POST "$B/auth/login" -H 'Content-Type: application/json' -d "{\"email\":\"$TARGET\",\"password\":\"essai-$i\"}"
+  call $F "Essai $i, mauvais mot de passe -> 401" -X POST "$B/auth/login" -H 'Content-Type: application/json' -d "{\"email\":\"$TARGET\",\"password\":\"essai-$i-$WRONG\"}"
 done
-call $F "Essai 6, avec le BON mot de passe -> 429 + Retry-After (compte bloqué)" -X POST "$B/auth/login" -H 'Content-Type: application/json' -d "{\"email\":\"$TARGET\",\"password\":\"le-bon-mot-de-passe\"}"
-call $F "Pendant ce temps, un autre compte se connecte normalement -> 200" -X POST "$B/auth/login" -H 'Content-Type: application/json' -d '{"email":"hugo@miamzy.test","password":"demo-hugo-2026"}'
+call $F "Essai 6, avec le BON mot de passe -> 429 + Retry-After (compte bloqué)" -X POST "$B/auth/login" -H 'Content-Type: application/json' -d "{\"email\":\"$TARGET\",\"password\":\"$NEWPW\"}"
+call $F "Pendant ce temps, un autre compte se connecte normalement -> 200" -X POST "$B/auth/login" -H 'Content-Type: application/json' -d "{\"email\":\"hugo@miamzy.test\",\"password\":\"$DEMO\"}"
 if [ -n "${LOG_FILE:-}" ] && [ -f "$LOG_FILE" ]; then
   { echo "# Journaux du serveur pour ce compte : l'e-mail et l'IP, jamais le mot de passe tenté"
     grep "$TARGET" "$LOG_FILE" | grep -E 'login_(failed|locked)'
-    echo; echo "# Recherche des mots de passe tentés (essai-1 à essai-5) dans les journaux : $(grep -c 'essai-[1-5]' "$LOG_FILE") ligne(s)"; } >> "$OUT/$F"
+    echo; echo "# Recherche des mots de passe tentés dans les journaux : $(grep -c -F "$WRONG" "$LOG_FILE") ligne(s)"; } >> "$OUT/$F"
 fi
 
 # --- Étape 7 : champs et valeurs vérifiés

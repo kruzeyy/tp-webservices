@@ -11,7 +11,7 @@ API de livraison de repas : lister et consulter ses commandes, créer une comman
 
 ```bash
 npm install
-npm run init-env # crée .env : clé de signature, mot de passe admin, secret OAuth (aléatoires)
+npm run init-env # crée .env : clé de signature, mots de passe de démo et admin, secret OAuth (aléatoires)
 npm run seed     # crée data/miamzy.db : 20 restaurants, 305 utilisateurs, 5 000 commandes, comptes de démo
 npm start        # http://localhost:3001
 ```
@@ -24,28 +24,33 @@ npm start        # http://localhost:3001
 
 ## Comptes de démo
 
-Créés par `npm run seed`. Ce sont des comptes de démonstration, à ne jamais créer en production.
+Créés par `npm run seed`. Ce sont des comptes de démonstration, à ne jamais créer en production. Aucun mot de passe n'est écrit dans le code ni dans ce README : ils sont dans votre `.env`, générés au hasard par `npm run init-env`.
 
 | Rôle | E-mail | Mot de passe | id |
 |---|---|---|---|
-| Client | `lea@miamzy.test` | `demo-lea-2026` | 1 |
-| Client | `hugo@miamzy.test` | `demo-hugo-2026` | 2 |
-| Livreur (livreur n° 1) | `samir@miamzy.test` | `demo-samir-2026` | 3 |
-| Livreur (livreur n° 2) | `yanis@miamzy.test` | `demo-yanis-2026` | 4 |
-| Admin | `admin@miamzy.test` | valeur de `ADMIN_PASSWORD` dans votre `.env` | 5 |
+| Client | `lea@miamzy.test` | `DEMO_PASSWORD` dans `.env` | 1 |
+| Client | `hugo@miamzy.test` | `DEMO_PASSWORD` dans `.env` | 2 |
+| Livreur (livreur n° 1) | `samir@miamzy.test` | `DEMO_PASSWORD` dans `.env` | 3 |
+| Livreur (livreur n° 2) | `yanis@miamzy.test` | `DEMO_PASSWORD` dans `.env` | 4 |
+| Admin | `admin@miamzy.test` | `ADMIN_PASSWORD` dans `.env` | 5 |
+
+Pour voir les mots de passe : `grep PASSWORD .env`.
 
 Les 300 autres utilisateurs ont un mot de passe aléatoire : personne ne peut se connecter avec.
 
 ## Se connecter et appeler l'API
 
 ```bash
+# 0. Charger les mots de passe de démo depuis .env dans le terminal
+source .env
+
 # 1. Se connecter : la réponse contient accessToken, valable 15 minutes
 curl -s -X POST localhost:3001/v1/auth/login -H "Content-Type: application/json" \
-  -d '{"email": "lea@miamzy.test", "password": "demo-lea-2026"}'
+  -d "{\"email\": \"lea@miamzy.test\", \"password\": \"$DEMO_PASSWORD\"}"
 
 # 2. Garder le jeton dans une variable
 TOKEN=$(curl -s -X POST localhost:3001/v1/auth/login -H "Content-Type: application/json" \
-  -d '{"email": "lea@miamzy.test", "password": "demo-lea-2026"}' | node -e 'process.stdin.on("data", d => console.log(JSON.parse(d).accessToken))')
+  -d "{\"email\": \"lea@miamzy.test\", \"password\": \"$DEMO_PASSWORD\"}" | node -e 'process.stdin.on("data", d => console.log(JSON.parse(d).accessToken))')
 
 # 3. L'envoyer à chaque requête
 curl -i "localhost:3001/v1/orders?limit=3" -H "Authorization: Bearer $TOKEN"
@@ -103,7 +108,7 @@ node scripts/partenaire-demo.js            # terminal 2 : StatResto sur le port 
 ```
 
 1. Ouvrir http://localhost:4000 et cliquer sur « Connecter mon compte Miamzy ».
-2. Sur la page de Miamzy : `lea@miamzy.test` / `demo-lea-2026`, puis **Autoriser** (ou **Refuser**).
+2. Sur la page de Miamzy : `lea@miamzy.test` et la valeur de `DEMO_PASSWORD` (dans `.env`), puis **Autoriser** (ou **Refuser**).
 3. StatResto affiche les 5 premières commandes de Léa, lues avec un jeton limité à `orders:read`.
 4. Révoquer l'accès :
    ```bash

@@ -1,13 +1,13 @@
 # L'admin émet un jeton partenaire pour le restaurant 3, droit orders:read seulement
-{"id":1,"partnerName":"StatResto","restaurantId":3,"scope":"orders:read","expiresAt":"2027-01-10T10:35:44.178Z","token":"<jeton>"}
+{"id":1,"partnerName":"StatResto","restaurantId":3,"scope":"orders:read","expiresAt":"2027-01-10T10:52:16.872Z","token":"<jeton>"}
 
 # Contenu du jeton partenaire, décodé
 {
   typ: 'partner',
   scope: 'orders:read',
   rid: 3,
-  iat: 1796985344,
-  exp: 1799577344,
+  iat: 1796986336,
+  exp: 1799578336,
   aud: 'miamzy-api',
   iss: 'miamzy-api',
   sub: 'partner-1',
@@ -21,7 +21,7 @@ ratelimit-limit: 100
 ratelimit-remaining: 99
 content-type: application/json; charset=utf-8
 content-length: 404
-Date: Fri, 11 Dec 2026 10:35:44 GMT
+Date: Fri, 11 Dec 2026 10:52:17 GMT
 Connection: keep-alive
 Keep-Alive: timeout=72
 
@@ -34,7 +34,7 @@ ratelimit-limit: 100
 ratelimit-remaining: 98
 content-type: application/problem+json; charset=utf-8
 content-length: 127
-Date: Fri, 11 Dec 2026 10:35:44 GMT
+Date: Fri, 11 Dec 2026 10:52:17 GMT
 Connection: keep-alive
 Keep-Alive: timeout=72
 
@@ -47,7 +47,7 @@ ratelimit-limit: 100
 ratelimit-remaining: 97
 content-type: application/problem+json; charset=utf-8
 content-length: 127
-Date: Fri, 11 Dec 2026 10:35:44 GMT
+Date: Fri, 11 Dec 2026 10:52:17 GMT
 Connection: keep-alive
 Keep-Alive: timeout=72
 
@@ -60,7 +60,7 @@ ratelimit-limit: 100
 ratelimit-remaining: 96
 content-type: application/problem+json; charset=utf-8
 content-length: 128
-Date: Fri, 11 Dec 2026 10:35:44 GMT
+Date: Fri, 11 Dec 2026 10:52:17 GMT
 Connection: keep-alive
 Keep-Alive: timeout=72
 
@@ -71,7 +71,7 @@ $ curl -X DELETE http://localhost:3099/v1/admin/partner-tokens/1 -H Authorizatio
 HTTP/1.1 204 No Content
 ratelimit-limit: 100
 ratelimit-remaining: 97
-Date: Fri, 11 Dec 2026 10:35:44 GMT
+Date: Fri, 11 Dec 2026 10:52:17 GMT
 Connection: keep-alive
 Keep-Alive: timeout=72
 
@@ -85,7 +85,7 @@ ratelimit-remaining: 95
 www-authenticate: Bearer
 content-type: application/problem+json; charset=utf-8
 content-length: 121
-Date: Fri, 11 Dec 2026 10:35:44 GMT
+Date: Fri, 11 Dec 2026 10:52:17 GMT
 Connection: keep-alive
 Keep-Alive: timeout=72
 

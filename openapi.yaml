@@ -92,7 +92,7 @@ paths:
               required: [email, password]
               properties:
                 email: { type: string, example: lea@miamzy.test }
-                password: { type: string, example: demo-lea-2026 }
+                password: { type: string, description: "Pour les comptes de démo : DEMO_PASSWORD dans .env" }
       responses:
         "200":
           description: Connexion réussie

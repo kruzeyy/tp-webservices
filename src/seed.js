@@ -8,14 +8,14 @@ import { loadEnvFile } from './config.js';
 import { openDb, transaction } from './db.js';
 import { hashPassword } from './passwords.js';
 
-// Comptes de démonstration. Les mots de passe des clients et livreurs sont publics (README) : ce sont des
-// comptes de démo, à ne jamais créer en production. Celui de l'admin est lu dans .env (ADMIN_PASSWORD).
+// Comptes de démonstration, à ne jamais créer en production. Aucun mot de passe n'est écrit ici :
+// clients et livreurs utilisent DEMO_PASSWORD, l'admin ADMIN_PASSWORD, tous deux lus dans .env.
 export const DEMO_ACCOUNTS = [
-  { firstName: 'Léa', lastName: 'Martin', city: 'Nantes', email: 'lea@miamzy.test', password: 'demo-lea-2026', role: 'client' },
-  { firstName: 'Hugo', lastName: 'Bernard', city: 'Lyon', email: 'hugo@miamzy.test', password: 'demo-hugo-2026', role: 'client' },
-  { firstName: 'Samir', lastName: 'Benali', city: 'Nantes', email: 'samir@miamzy.test', password: 'demo-samir-2026', role: 'courier' },
-  { firstName: 'Yanis', lastName: 'Haddad', city: 'Lyon', email: 'yanis@miamzy.test', password: 'demo-yanis-2026', role: 'courier' },
-  { firstName: 'Inès', lastName: 'Moreau', city: 'Paris', email: 'admin@miamzy.test', password: null, role: 'admin' },
+  { firstName: 'Léa', lastName: 'Martin', city: 'Nantes', email: 'lea@miamzy.test', role: 'client' },
+  { firstName: 'Hugo', lastName: 'Bernard', city: 'Lyon', email: 'hugo@miamzy.test', role: 'client' },
+  { firstName: 'Samir', lastName: 'Benali', city: 'Nantes', email: 'samir@miamzy.test', role: 'courier' },
+  { firstName: 'Yanis', lastName: 'Haddad', city: 'Lyon', email: 'yanis@miamzy.test', role: 'courier' },
+  { firstName: 'Inès', lastName: 'Moreau', city: 'Paris', email: 'admin@miamzy.test', role: 'admin' },
 ];
 
 const FIRST_NAMES = ['Samir', 'Léa', 'Hugo', 'Inès', 'Lucas', 'Chloé', 'Yanis', 'Emma', 'Nathan', 'Sarah', 'Karim', 'Manon', 'Tom', 'Jade', 'Adam', 'Louise', 'Noah', 'Camille', 'Rayan', 'Zoé'];
@@ -37,9 +37,12 @@ function rng(seed) {
 // Bonus (étape 12) : l'application partenaire de démo (scripts/partenaire-demo.js), enregistrée une fois.
 export const DEMO_OAUTH_CLIENT = { id: 'statresto', name: 'StatResto', redirectUri: 'http://localhost:4000/callback', scopes: 'orders:read' };
 
-export function seedDatabase(db, { restaurants = 20, users = 300, orders = 5000, seed = 42, adminPassword, oauthClientSecret } = {}) {
+export function seedDatabase(db, { restaurants = 20, users = 300, orders = 5000, seed = 42, adminPassword, demoPassword, oauthClientSecret } = {}) {
   if (typeof adminPassword !== 'string' || adminPassword.length < 12) {
     throw new Error('ADMIN_PASSWORD absent ou trop court (12 caractères minimum). Lancez "npm run init-env".');
+  }
+  if (typeof demoPassword !== 'string' || demoPassword.length < 12) {
+    throw new Error('DEMO_PASSWORD absent ou trop court (12 caractères minimum). Lancez "npm run init-env".');
   }
   if (typeof oauthClientSecret !== 'string' || oauthClientSecret.length < 32) {
     throw new Error('OAUTH_CLIENT_SECRET absent ou trop court (32 caractères minimum). Lancez "npm run init-env".');
@@ -58,7 +61,7 @@ export function seedDatabase(db, { restaurants = 20, users = 300, orders = 5000,
     const courierUsers = [];
     for (const a of DEMO_ACCOUNTS) {
       const { lastInsertRowid } = insertUser.run(a.firstName, a.lastName, a.city, a.email, `06 ${int(10, 99)} ${int(10, 99)} ${int(10, 99)} ${int(10, 99)}`,
-        hashPassword(a.password ?? adminPassword), a.role, new Date(start).toISOString());
+        hashPassword(a.role === 'admin' ? adminPassword : demoPassword), a.role, new Date(start).toISOString());
       if (a.role === 'client') clientIds.push(Number(lastInsertRowid));
       if (a.role === 'courier') courierUsers.push({ id: Number(lastInsertRowid), firstName: a.firstName });
     }
@@ -137,8 +140,12 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   mkdirSync('data', { recursive: true });
   for (const suffix of ['', '-wal', '-shm']) rmSync(path + suffix, { force: true });
   const db = openDb(path);
-  seedDatabase(db, { adminPassword: process.env.ADMIN_PASSWORD, oauthClientSecret: process.env.OAUTH_CLIENT_SECRET });
+  seedDatabase(db, {
+    adminPassword: process.env.ADMIN_PASSWORD,
+    demoPassword: process.env.DEMO_PASSWORD,
+    oauthClientSecret: process.env.OAUTH_CLIENT_SECRET,
+  });
   const count = (table) => db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
   console.log(`Base ${path} créée : ${count('restaurants')} restaurants, ${count('dishes')} plats, ${count('users')} utilisateurs, ${count('orders')} commandes, ${count('payments')} paiements, ${count('promo_codes')} codes promo, ${count('couriers')} livreurs.`);
-  console.log('Comptes de démo : lea@miamzy.test et hugo@miamzy.test (clients), samir@miamzy.test et yanis@miamzy.test (livreurs), admin@miamzy.test (mot de passe dans .env). Voir README.md.');
+  console.log('Comptes de démo : lea@miamzy.test et hugo@miamzy.test (clients), samir@miamzy.test et yanis@miamzy.test (livreurs) avec DEMO_PASSWORD, admin@miamzy.test avec ADMIN_PASSWORD (voir .env).');
 }

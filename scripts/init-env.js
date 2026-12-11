@@ -9,6 +9,7 @@ const path = '.env';
 const VARIABLES = [
   ['JWT_SECRET', 'Clé de signature des jetons : 64 caractères aléatoires.', () => randomBytes(48).toString('base64url')],
   ['ADMIN_PASSWORD', 'Mot de passe du compte admin@miamzy.test créé par npm run seed.', () => randomBytes(15).toString('base64url')],
+  ['DEMO_PASSWORD', 'Mot de passe des comptes de démo lea, hugo, samir et yanis (@miamzy.test).', () => randomBytes(12).toString('base64url')],
   ['OAUTH_CLIENT_SECRET', 'Secret de l\'application partenaire de démo StatResto (bonus OAuth).', () => randomBytes(32).toString('base64url')],
   ['TOKEN_TTL_SECONDS', 'Durée de vie d\'un jeton d\'accès, en secondes (900 = 15 minutes, le maximum).', () => '900'],
   ['DB_PATH', 'Fichier de la base SQLite.', () => 'data/miamzy.db'],

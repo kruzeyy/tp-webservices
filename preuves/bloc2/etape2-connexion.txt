@@ -1,28 +1,28 @@
-$ curl -X POST http://localhost:3099/v1/auth/login -H Content-Type: application/json -d {"email":"hugo@miamzy.test","password":"demo-hugo-2026"}
+$ curl -X POST http://localhost:3099/v1/auth/login -H Content-Type: application/json -d {"email":"hugo@miamzy.test","password":"<mot de passe>"}
 # Bons identifiants -> 200 et un jeton
 HTTP/1.1 200 OK
 ratelimit-limit: 100
 ratelimit-remaining: 91
 content-type: application/json; charset=utf-8
 content-length: 413
-Date: Fri, 11 Dec 2026 10:35:42 GMT
+Date: Fri, 11 Dec 2026 10:52:15 GMT
 Connection: keep-alive
 Keep-Alive: timeout=72
 
-{"accessToken":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXAiOiJhY2Nlc3MiLCJyb2xlIjoiY2xpZW50IiwiaWF0IjoxNzk2OTg1MzQyLCJleHAiOjE3OTY5ODYyNDIsImF1ZCI6Im1pYW16eS1hcGkiLCJpc3MiOiJtaWFtenktYXBpIiwic3ViIjoiMiJ9.P3rHQ5vi0eUkuOwE10LN5bt2w2PiSOe4OtKZsnMEJqY","tokenType":"Bearer","expiresIn":900,"user":{"id":2,"firstName":"Hugo","lastName":"Bernard","city":"Lyon","role":"client","createdAt":"2026-05-05T00:00:00.000Z"}}
+{"accessToken":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXAiOiJhY2Nlc3MiLCJyb2xlIjoiY2xpZW50IiwiaWF0IjoxNzk2OTg2MzM1LCJleHAiOjE3OTY5ODcyMzUsImF1ZCI6Im1pYW16eS1hcGkiLCJpc3MiOiJtaWFtenktYXBpIiwic3ViIjoiMiJ9.1iHVQXSROy11XLUNa9OzZx--Cb59WvRt9ZbrtjQQ6t0","tokenType":"Bearer","expiresIn":900,"user":{"id":2,"firstName":"Hugo","lastName":"Bernard","city":"Lyon","role":"client","createdAt":"2026-05-05T00:00:00.000Z"}}
 
 # Contenu du jeton de Léa, décodé (lisible par tous, mais signé) : exp - iat = 900 s = 15 minutes
 {
   typ: 'access',
   role: 'client',
-  iat: 1796985342,
-  exp: 1796986242,
+  iat: 1796986335,
+  exp: 1796987235,
   aud: 'miamzy-api',
   iss: 'miamzy-api',
   sub: '1'
 }
 
-$ curl -X POST http://localhost:3099/v1/auth/login -H Content-Type: application/json -d {"email":"admin@miamzy.test","password":"pas-le-bon"}
+$ curl -X POST http://localhost:3099/v1/auth/login -H Content-Type: application/json -d {"email":"admin@miamzy.test","password":"<mot de passe>"}
 # Mauvais mot de passe sur un compte qui existe -> 401
 HTTP/1.1 401 Unauthorized
 ratelimit-limit: 100
@@ -30,13 +30,13 @@ ratelimit-remaining: 90
 www-authenticate: Bearer
 content-type: application/problem+json; charset=utf-8
 content-length: 107
-Date: Fri, 11 Dec 2026 10:35:42 GMT
+Date: Fri, 11 Dec 2026 10:52:15 GMT
 Connection: keep-alive
 Keep-Alive: timeout=72
 
 {"type":"unauthorized","title":"Authentification requise","status":401,"detail":"Identifiants incorrects."}
 
-$ curl -X POST http://localhost:3099/v1/auth/login -H Content-Type: application/json -d {"email":"personne@miamzy.test","password":"pas-le-bon"}
+$ curl -X POST http://localhost:3099/v1/auth/login -H Content-Type: application/json -d {"email":"personne@miamzy.test","password":"<mot de passe>"}
 # Compte qui n'existe pas -> 401, exactement le même message
 HTTP/1.1 401 Unauthorized
 ratelimit-limit: 100
@@ -44,7 +44,7 @@ ratelimit-remaining: 89
 www-authenticate: Bearer
 content-type: application/problem+json; charset=utf-8
 content-length: 107
-Date: Fri, 11 Dec 2026 10:35:43 GMT
+Date: Fri, 11 Dec 2026 10:52:15 GMT
 Connection: keep-alive
 Keep-Alive: timeout=72
 
@@ -58,7 +58,7 @@ ratelimit-remaining: 88
 www-authenticate: Bearer
 content-type: application/problem+json; charset=utf-8
 content-length: 192
-Date: Fri, 11 Dec 2026 10:35:43 GMT
+Date: Fri, 11 Dec 2026 10:52:15 GMT
 Connection: keep-alive
 Keep-Alive: timeout=72
 
@@ -72,7 +72,7 @@ ratelimit-remaining: 87
 www-authenticate: Bearer
 content-type: application/problem+json; charset=utf-8
 content-length: 192
-Date: Fri, 11 Dec 2026 10:35:43 GMT
+Date: Fri, 11 Dec 2026 10:52:15 GMT
 Connection: keep-alive
 Keep-Alive: timeout=72
 
@@ -86,7 +86,7 @@ ratelimit-remaining: 86
 www-authenticate: Bearer
 content-type: application/problem+json; charset=utf-8
 content-length: 192
-Date: Fri, 11 Dec 2026 10:35:43 GMT
+Date: Fri, 11 Dec 2026 10:52:15 GMT
 Connection: keep-alive
 Keep-Alive: timeout=72
 
@@ -100,7 +100,7 @@ ratelimit-remaining: 85
 www-authenticate: Bearer
 content-type: application/problem+json; charset=utf-8
 content-length: 192
-Date: Fri, 11 Dec 2026 10:35:43 GMT
+Date: Fri, 11 Dec 2026 10:52:15 GMT
 Connection: keep-alive
 Keep-Alive: timeout=72
 
@@ -114,7 +114,7 @@ ratelimit-remaining: 84
 www-authenticate: Bearer
 content-type: application/problem+json; charset=utf-8
 content-length: 192
-Date: Fri, 11 Dec 2026 10:35:43 GMT
+Date: Fri, 11 Dec 2026 10:52:15 GMT
 Connection: keep-alive
 Keep-Alive: timeout=72
 
@@ -128,7 +128,7 @@ ratelimit-remaining: 83
 www-authenticate: Bearer
 content-type: application/problem+json; charset=utf-8
 content-length: 141
-Date: Fri, 11 Dec 2026 10:35:43 GMT
+Date: Fri, 11 Dec 2026 10:52:15 GMT
 Connection: keep-alive
 Keep-Alive: timeout=72
 

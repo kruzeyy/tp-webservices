@@ -20,7 +20,12 @@ let lastToken = null;
 
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const html = (res, status, body) => {
-  res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8' });
+  // En plus de l'échappement : la page n'exécute aucun script (CSP), et ne s'affiche pas dans un cadre.
+  res.writeHead(status, {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+    'X-Content-Type-Options': 'nosniff',
+  });
   res.end(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>StatResto</title>
 <style>body{font-family:-apple-system,system-ui,sans-serif;background:#eef3f8;color:#13202e;margin:0}
 main{max-width:620px;margin:48px auto;background:#fff;border-radius:12px;padding:28px 32px;box-shadow:0 2px 12px rgba(0,0,0,.08)}
@@ -36,10 +41,11 @@ async function showOrders(res, intro) {
   const data = await r.json();
   if (!r.ok) {
     return html(res, 200, `${intro}<h1>Lecture des commandes impossible</h1>
-      <p class="ko">Miamzy répond <strong>${r.status}</strong> : ${esc(data.detail)}</p>
+      <p class="ko">Miamzy répond <strong>${esc(r.status)}</strong> : ${esc(data.detail)}</p>
       <p><a class="btn" href="/connect">Redemander l'accès</a></p>`);
   }
-  const rows = data.data.map((o) => `<tr><td>${o.id}</td><td>${o.restaurantId}</td><td>${(o.totalCents / 100).toFixed(2)} €</td><td>${esc(o.status)}</td><td>${esc(o.createdAt.slice(0, 10))}</td></tr>`).join('');
+  // Tout ce qui vient de l'extérieur (réponse de l'API, URL) est échappé avant d'entrer dans la page.
+  const rows = data.data.map((o) => `<tr><td>${esc(o.id)}</td><td>${esc(o.restaurantId)}</td><td>${esc((Number(o.totalCents) / 100).toFixed(2))} €</td><td>${esc(o.status)}</td><td>${esc(String(o.createdAt).slice(0, 10))}</td></tr>`).join('');
   return html(res, 200, `${intro}<h1>Vos 5 premières commandes Miamzy</h1>
     <p>Lues avec un jeton limité au droit <code>orders:read</code>, pour vous seulement.</p>
     <table><tr><th>Commande</th><th>Restaurant</th><th>Total</th><th>Statut</th><th>Date</th></tr>${rows}</table>

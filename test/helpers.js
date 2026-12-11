@@ -8,18 +8,19 @@ import { DEMO_ACCOUNTS, seedDatabase } from '../src/seed.js';
 
 export const TEST_SECRET = randomBytes(32).toString('hex');
 export const ADMIN_PASSWORD = randomBytes(12).toString('hex');
+export const DEMO_PASSWORD = randomBytes(12).toString('hex');
 export const OAUTH_CLIENT_SECRET = randomBytes(32).toString('hex');
 
 // Comptes de démo : id 1 Léa (client), 2 Hugo (client), 3 Samir (livreur), 4 Yanis (livreur), 5 admin.
 export const ACCOUNTS = Object.fromEntries(DEMO_ACCOUNTS.map((a, i) => [
   a.email.split('@')[0],
-  { id: i + 1, email: a.email, password: a.password ?? ADMIN_PASSWORD, role: a.role },
+  { id: i + 1, email: a.email, password: a.role === 'admin' ? ADMIN_PASSWORD : DEMO_PASSWORD, role: a.role },
 ]));
 
 // Base en mémoire, recréée pour chaque groupe de tests : les tests ne touchent pas data/miamzy.db.
 export function setup(options = {}) {
   const db = openDb(':memory:');
-  seedDatabase(db, { restaurants: 3, users: 20, orders: 300, adminPassword: ADMIN_PASSWORD, oauthClientSecret: OAUTH_CLIENT_SECRET });
+  seedDatabase(db, { restaurants: 3, users: 20, orders: 300, adminPassword: ADMIN_PASSWORD, demoPassword: DEMO_PASSWORD, oauthClientSecret: OAUTH_CLIENT_SECRET });
   const app = buildApp({ db, jwtSecret: TEST_SECRET, rateLimit: { max: 10_000, windowMs: 60_000 }, ...options });
   return { db, app };
 }
