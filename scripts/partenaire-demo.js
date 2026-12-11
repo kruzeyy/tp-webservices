@@ -18,7 +18,18 @@ if (!CLIENT_SECRET) {
 const pendingStates = new Set(); // contre le CSRF : on n'accepte que les retours qu'on a nous-mêmes lancés
 let lastToken = null;
 
-const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// Rien de ce que renvoie Miamzy n'est recopié tel quel dans la page : messages fixes choisis selon le code HTTP,
+// nombres convertis avec Number(), statut et date reconstruits. Un serveur compromis ne peut donc pas injecter de HTML.
+const ERROR_MESSAGES = {
+  400: 'demande refusée (code invalide, expiré ou déjà utilisé)',
+  401: 'accès refusé : l\'accès a été révoqué par l\'utilisateur, ou le jeton a expiré',
+  403: 'action non permise avec ce jeton',
+  429: 'trop de requêtes, réessayez plus tard',
+};
+const errorMessage = (status) => ERROR_MESSAGES[status] ?? 'erreur inattendue';
+const STATUS_LABELS = { pending: 'en attente', paid: 'payée', delivered: 'livrée' };
+const day = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10); };
+
 const html = (res, status, body) => {
   // En plus de l'échappement : la page n'exécute aucun script (CSP), et ne s'affiche pas dans un cadre.
   res.writeHead(status, {
@@ -38,14 +49,14 @@ code{background:#f1f3f5;padding:1px 4px;border-radius:4px}</style></head>
 
 async function showOrders(res, intro) {
   const r = await fetch(`${MIAMZY}/v1/orders?limit=5`, { headers: { Authorization: `Bearer ${lastToken}` } });
-  const data = await r.json();
   if (!r.ok) {
     return html(res, 200, `${intro}<h1>Lecture des commandes impossible</h1>
-      <p class="ko">Miamzy répond <strong>${esc(r.status)}</strong> : ${esc(data.detail)}</p>
+      <p class="ko">Miamzy répond <strong>${Number(r.status)}</strong> : ${errorMessage(r.status)}.</p>
       <p><a class="btn" href="/connect">Redemander l'accès</a></p>`);
   }
   // Tout ce qui vient de l'extérieur (réponse de l'API, URL) est échappé avant d'entrer dans la page.
-  const rows = data.data.map((o) => `<tr><td>${esc(o.id)}</td><td>${esc(o.restaurantId)}</td><td>${esc((Number(o.totalCents) / 100).toFixed(2))} €</td><td>${esc(o.status)}</td><td>${esc(String(o.createdAt).slice(0, 10))}</td></tr>`).join('');
+  const data = await r.json();
+  const rows = data.data.map((o) => `<tr><td>${Number(o.id)}</td><td>${Number(o.restaurantId)}</td><td>${(Number(o.totalCents) / 100).toFixed(2)} €</td><td>${STATUS_LABELS[o.status] ?? '?'}</td><td>${day(o.createdAt)}</td></tr>`).join('');
   return html(res, 200, `${intro}<h1>Vos 5 premières commandes Miamzy</h1>
     <p>Lues avec un jeton limité au droit <code>orders:read</code>, pour vous seulement.</p>
     <table><tr><th>Commande</th><th>Restaurant</th><th>Total</th><th>Statut</th><th>Date</th></tr>${rows}</table>
@@ -82,8 +93,8 @@ createServer(async (req, res) => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ grant_type: 'authorization_code', code: url.searchParams.get('code'), redirect_uri: REDIRECT_URI, client_id: CLIENT_ID, client_secret: CLIENT_SECRET }),
       });
+      if (!r.ok) return html(res, 400, `<p class="ko">Échange du code refusé : ${errorMessage(r.status)}.</p>`);
       const token = await r.json();
-      if (!r.ok) return html(res, 400, `<p class="ko">Échange du code refusé : ${esc(token.detail)}</p>`);
       lastToken = token.access_token;
       return showOrders(res, '<p class="ok">Accès accordé par vous sur Miamzy.</p>');
     }
@@ -91,6 +102,7 @@ createServer(async (req, res) => {
     res.writeHead(302, { Location: '/' });
     return res.end();
   } catch (err) {
-    return html(res, 500, `<p class="ko">Miamzy ne répond pas (${esc(err.message)}). Lancez npm start.</p>`);
+    console.error(err);
+    return html(res, 500, '<p class="ko">Miamzy ne répond pas. Lancez npm start.</p>');
   }
 }).listen(4000, '127.0.0.1', () => console.log('StatResto (démo) sur http://localhost:4000'));

@@ -10,14 +10,14 @@ StatResto a échangé le code contre un jeton limité, et lit les commandes de L
 $ curl localhost:3099/v1/authorizations -H "Authorization: Bearer <jeton de Léa>"
 HTTP/1.1 200 OK
 ratelimit-limit: 100
-ratelimit-remaining: 99
+ratelimit-remaining: 98
 content-type: application/json; charset=utf-8
 content-length: 128
-Date: Fri, 11 Dec 2026 10:32:34 GMT
+Date: Fri, 11 Dec 2026 10:54:06 GMT
 Connection: keep-alive
 Keep-Alive: timeout=72
 
-{"data":[{"id":1,"clientId":"statresto","clientName":"StatResto","scope":"orders:read","createdAt":"2026-12-11T10:32:21.047Z"}]}
+{"data":[{"id":1,"clientId":"statresto","clientName":"StatResto","scope":"orders:read","createdAt":"2026-12-11T10:54:05.588Z"}]}
 
 ## 3. Hugo essaie de révoquer l'accord de Léa -> 404
 $ curl -X DELETE localhost:3099/v1/authorizations/1 -H "Authorization: Bearer <jeton de Hugo>"
@@ -26,7 +26,7 @@ ratelimit-limit: 100
 ratelimit-remaining: 99
 content-type: application/problem+json; charset=utf-8
 content-length: 107
-Date: Fri, 11 Dec 2026 10:32:45 GMT
+Date: Fri, 11 Dec 2026 10:54:06 GMT
 Connection: keep-alive
 Keep-Alive: timeout=72
 
@@ -36,8 +36,8 @@ Keep-Alive: timeout=72
 $ curl -X DELETE localhost:3099/v1/authorizations/1 -H "Authorization: Bearer <jeton de Léa>"
 HTTP/1.1 204 No Content
 ratelimit-limit: 100
-ratelimit-remaining: 96
-Date: Fri, 11 Dec 2026 10:32:45 GMT
+ratelimit-remaining: 97
+Date: Fri, 11 Dec 2026 10:54:06 GMT
 Connection: keep-alive
 Keep-Alive: timeout=72
 
@@ -48,5 +48,5 @@ Keep-Alive: timeout=72
 ┌─────────┬────┬─────────┬─────────────┬───────────────┬────────────────────────────┬────────────────────────────┐
 │ (index) │ id │ user_id │ client_id   │ scope         │ created_at                 │ revoked_at                 │
 ├─────────┼────┼─────────┼─────────────┼───────────────┼────────────────────────────┼────────────────────────────┤
-│ 0       │ 1  │ 1       │ 'statresto' │ 'orders:read' │ '2026-12-11T10:32:21.047Z' │ '2026-12-11T10:32:45.021Z' │
+│ 0       │ 1  │ 1       │ 'statresto' │ 'orders:read' │ '2026-12-11T10:54:05.588Z' │ '2026-12-11T10:54:06.230Z' │
 └─────────┴────┴─────────┴─────────────┴───────────────┴────────────────────────────┴────────────────────────────┘
