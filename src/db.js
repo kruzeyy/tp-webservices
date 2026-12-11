@@ -8,6 +8,12 @@ export function openDb(path = process.env.DB_PATH ?? 'data/miamzy.db') {
 }
 
 export function createSchema(db) {
+  // Une base créée avant le bloc 2 n'a pas la colonne users.role : on s'arrête avec un message clair.
+  const userColumns = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+  if (userColumns.length > 0 && !userColumns.includes('role')) {
+    throw new Error('Base créée avant le bloc 2 (pas de colonne users.role). Relancez "npm run seed".');
+  }
+
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (
       id            INTEGER PRIMARY KEY,
@@ -17,6 +23,8 @@ export function createSchema(db) {
       email         TEXT NOT NULL UNIQUE,
       phone         TEXT NOT NULL,
       password_hash TEXT NOT NULL,
+      -- Bloc 2 : rôle. Par défaut client ; seul un script (seed) crée livreurs et admins.
+      role          TEXT NOT NULL DEFAULT 'client' CHECK (role IN ('client', 'courier', 'admin')),
       created_at    TEXT NOT NULL
     );
 
@@ -37,10 +45,16 @@ export function createSchema(db) {
       id            INTEGER PRIMARY KEY,
       user_id       INTEGER NOT NULL REFERENCES users(id),
       restaurant_id INTEGER NOT NULL REFERENCES restaurants(id),
-      status        TEXT NOT NULL CHECK (status IN ('pending', 'paid')),
+      status        TEXT NOT NULL CHECK (status IN ('pending', 'paid', 'delivered')),
       total_cents   INTEGER NOT NULL,
+      -- Bloc 2 : livreur (un utilisateur de rôle courier) affecté à la commande.
+      courier_id    INTEGER REFERENCES users(id),
       created_at    TEXT NOT NULL
     );
+    -- Bloc 2 : chaque rôle ne lit que ses commandes. Ces index gardent la liste paginée rapide.
+    CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id, id);
+    CREATE INDEX IF NOT EXISTS idx_orders_courier ON orders(courier_id, id);
+    CREATE INDEX IF NOT EXISTS idx_orders_restaurant ON orders(restaurant_id, id);
 
     CREATE TABLE IF NOT EXISTS order_items (
       id               INTEGER PRIMARY KEY,
@@ -63,12 +77,15 @@ export function createSchema(db) {
     );
 
     -- Une ligne par clé d'idempotence : la réponse renvoyée la première fois.
+    -- Bloc 2 : la clé est rangée par utilisateur. La clé d'un autre ne donne jamais accès à sa réponse.
     CREATE TABLE IF NOT EXISTS idempotency_keys (
-      key           TEXT PRIMARY KEY,
+      user_id       INTEGER NOT NULL,
+      key           TEXT NOT NULL,
       order_id      INTEGER NOT NULL,
       status_code   INTEGER NOT NULL,
       response_body TEXT NOT NULL,
-      created_at    TEXT NOT NULL
+      created_at    TEXT NOT NULL,
+      PRIMARY KEY (user_id, key)
     );
 
     -- Étape 7 : codes promo
@@ -83,13 +100,59 @@ export function createSchema(db) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS couriers (
       id         INTEGER PRIMARY KEY,
-      first_name TEXT NOT NULL
+      first_name TEXT NOT NULL,
+      -- Bloc 2 : le compte (rôle courier) qui a le droit d'envoyer la position de ce livreur.
+      user_id    INTEGER UNIQUE REFERENCES users(id)
     );
     CREATE TABLE IF NOT EXISTS courier_positions (
       courier_id INTEGER PRIMARY KEY REFERENCES couriers(id),
       lat        REAL NOT NULL,
       lng        REAL NOT NULL,
       updated_at TEXT NOT NULL
+    );
+  `);
+
+  // Bloc 2, étape 10 : jetons partenaires. Le jeton lui-même n'est pas stocké, seulement son identifiant :
+  // on peut ainsi en révoquer un seul sans toucher aux autres.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS partner_tokens (
+      id            INTEGER PRIMARY KEY,
+      partner_name  TEXT NOT NULL,
+      restaurant_id INTEGER NOT NULL REFERENCES restaurants(id),
+      scope         TEXT NOT NULL,
+      created_at    TEXT NOT NULL,
+      expires_at    TEXT NOT NULL,
+      revoked_at    TEXT
+    );
+  `);
+
+  // Bloc 2, étape 12 (bonus) : OAuth 2 simplifié (parcours Authorization Code).
+  // oauth_clients : les applications partenaires, enregistrées une fois (adresse de retour exacte, secret haché).
+  // oauth_grants  : l'accord donné par UN client à UNE application. Révocable par le client.
+  // oauth_codes   : codes à usage unique (60 s), rangés hachés.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS oauth_clients (
+      id           TEXT PRIMARY KEY,
+      name         TEXT NOT NULL,
+      redirect_uri TEXT NOT NULL,
+      secret_hash  TEXT NOT NULL,
+      scopes       TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS oauth_grants (
+      id         INTEGER PRIMARY KEY,
+      user_id    INTEGER NOT NULL REFERENCES users(id),
+      client_id  TEXT NOT NULL REFERENCES oauth_clients(id),
+      scope      TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      revoked_at TEXT
+    );
+    CREATE TABLE IF NOT EXISTS oauth_codes (
+      code_hash    TEXT PRIMARY KEY,
+      grant_id     INTEGER NOT NULL REFERENCES oauth_grants(id),
+      client_id    TEXT NOT NULL,
+      redirect_uri TEXT NOT NULL,
+      expires_at   TEXT NOT NULL,
+      used_at      TEXT
     );
   `);
 

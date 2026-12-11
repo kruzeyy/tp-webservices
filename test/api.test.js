@@ -1,63 +1,20 @@
-// Tests automatiques : `npm test`
+// Tests du TP 1 : `npm test`
 // Chaque test vérifie le résultat métier, pas seulement le code HTTP.
+// Bloc 2 : les mêmes résultats, mais avec un jeton (toutes les routes du TP 1 demandent maintenant une connexion).
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
-import { buildApp } from '../src/app.js';
 import { bank } from '../src/bank.js';
-import { openDb } from '../src/db.js';
-import { seedDatabase } from '../src/seed.js';
-
-// Base en mémoire, recréée pour chaque groupe de tests : les tests ne touchent pas data/miamzy.db.
-function setup(options = {}) {
-  const db = openDb(':memory:');
-  seedDatabase(db, { restaurants: 3, users: 20, orders: 300 });
-  const app = buildApp({ db, rateLimit: { max: 10_000, windowMs: 60_000 }, ...options });
-  return { db, app };
-}
-
-// Espionne les requêtes SQL : nombre de requêtes et nombre de lignes lues.
-function spyOnDb(db) {
-  const spy = { queries: 0, rowsRead: 0 };
-  const original = db.prepare.bind(db);
-  db.prepare = (sql) => {
-    spy.queries += 1;
-    const stmt = original(sql);
-    const all = stmt.all.bind(stmt);
-    stmt.all = (...args) => {
-      const rows = all(...args);
-      spy.rowsRead += rows.length;
-      return rows;
-    };
-    return stmt;
-  };
-  spy.restore = () => { db.prepare = original; };
-  return spy;
-}
-
-const ERROR_KEYS = ['detail', 'status', 'title', 'type'];
-function assertProblem(res, status) {
-  assert.equal(res.statusCode, status);
-  assert.match(res.headers['content-type'], /application\/problem\+json/);
-  const body = res.json();
-  for (const k of ERROR_KEYS) assert.ok(k in body, `champ "${k}" absent de l'erreur`);
-  assert.equal(body.status, status);
-  assert.ok(body.detail.length > 10, 'le message doit expliquer quoi corriger');
-  return body;
-}
-
-async function createOrder(app, body = { userId: 1, items: [{ dishId: 1, quantity: 2 }] }) {
-  const res = await app.inject({ method: 'POST', url: '/v1/restaurants/1/orders', payload: body });
-  assert.equal(res.statusCode, 201, res.body);
-  return res.json();
-}
+import {
+  ACCOUNTS, ERROR_KEYS, assertProblem, bearer, createOrder, loginAll, setup, spyOnDb,
+} from './helpers.js';
 
 describe('Paiement idempotent', () => {
-  let app, db;
-  before(() => ({ app, db } = setup()));
+  let app, db, t;
+  before(async () => { ({ app, db } = setup()); t = await loginAll(app); });
   after(() => app.close());
 
   test('le même paiement envoyé 3 fois avec la même clé ne débite qu\'une fois et renvoie 3 réponses identiques', async () => {
-    const order = await createOrder(app);
+    const order = await createOrder(app, t.lea);
     const debitsBefore = bank.debitCount;
 
     const responses = [];
@@ -65,7 +22,7 @@ describe('Paiement idempotent', () => {
       responses.push(await app.inject({
         method: 'POST',
         url: `/v1/orders/${order.id}/payments`,
-        headers: { 'idempotency-key': 'test-cle-identique-1' },
+        headers: { ...bearer(t.lea), 'idempotency-key': 'test-cle-identique-1' },
       }));
     }
 
@@ -80,18 +37,19 @@ describe('Paiement idempotent', () => {
   });
 
   test('une clé différente crée bien un nouveau paiement', async () => {
-    const a = await createOrder(app);
-    const b = await createOrder(app);
-    const pa = await app.inject({ method: 'POST', url: `/v1/orders/${a.id}/payments`, headers: { 'idempotency-key': 'test-cle-a-0001' } });
-    const pb = await app.inject({ method: 'POST', url: `/v1/orders/${b.id}/payments`, headers: { 'idempotency-key': 'test-cle-b-0001' } });
+    const a = await createOrder(app, t.lea);
+    const b = await createOrder(app, t.lea);
+    const pay = (id, key) => app.inject({ method: 'POST', url: `/v1/orders/${id}/payments`, headers: { ...bearer(t.lea), 'idempotency-key': key } });
+    const pa = await pay(a.id, 'test-cle-a-0001');
+    const pb = await pay(b.id, 'test-cle-b-0001');
     assert.equal(pa.statusCode, 201);
     assert.equal(pb.statusCode, 201);
     assert.notEqual(pa.json().id, pb.json().id);
   });
 
   test('un paiement sans clé est refusé avec un message clair, et rien n\'est payé', async () => {
-    const order = await createOrder(app);
-    const res = await app.inject({ method: 'POST', url: `/v1/orders/${order.id}/payments` });
+    const order = await createOrder(app, t.lea);
+    const res = await app.inject({ method: 'POST', url: `/v1/orders/${order.id}/payments`, headers: bearer(t.lea) });
     const body = assertProblem(res, 400);
     assert.match(body.detail, /Idempotency-Key/);
     const { n } = db.prepare('SELECT COUNT(*) AS n FROM payments WHERE order_id = ?').get(order.id);
@@ -100,25 +58,25 @@ describe('Paiement idempotent', () => {
 });
 
 describe('Liste plafonnée', () => {
-  let app, db;
-  before(() => ({ app, db } = setup()));
+  let app, db, t;
+  before(async () => { ({ app, db } = setup()); t = await loginAll(app); });
   after(() => app.close());
 
   test('sans paramètre : une page de 20, et la page suivante continue après', async () => {
-    const res = await app.inject({ url: '/v1/orders' });
+    const res = await app.inject({ url: '/v1/orders', headers: bearer(t.admin) });
     assert.equal(res.statusCode, 200);
     const page1 = res.json();
     assert.equal(page1.data.length, 20);
     assert.equal(page1.pagination.nextCursor, page1.data[19].id);
 
-    const page2 = (await app.inject({ url: `/v1/orders?cursor=${page1.pagination.nextCursor}` })).json();
+    const page2 = (await app.inject({ url: `/v1/orders?cursor=${page1.pagination.nextCursor}`, headers: bearer(t.admin) })).json();
     assert.equal(page2.data.length, 20);
     assert.ok(page2.data[0].id > page1.data[19].id, 'pas de doublon entre deux pages');
   });
 
   test('demander 100 000 éléments est refusé, et la base ne lit rien', async () => {
     const spy = spyOnDb(db);
-    const res = await app.inject({ url: '/v1/orders?limit=100000' });
+    const res = await app.inject({ url: '/v1/orders?limit=100000', headers: bearer(t.admin) });
     spy.restore();
     const body = assertProblem(res, 400);
     assert.match(body.detail, /entre 1 et 100/);
@@ -127,7 +85,7 @@ describe('Liste plafonnée', () => {
 
   test('avec le maximum (100), la base ne lit que la page demandée', async () => {
     const spy = spyOnDb(db);
-    const res = await app.inject({ url: '/v1/orders?limit=100' });
+    const res = await app.inject({ url: '/v1/orders?limit=100', headers: bearer(t.admin) });
     spy.restore();
     assert.equal(res.json().data.length, 100);
     assert.ok(spy.rowsRead <= 101, `la base a lu ${spy.rowsRead} lignes pour une page de 100`);
@@ -135,41 +93,41 @@ describe('Liste plafonnée', () => {
 });
 
 describe('Profil sans fuite', () => {
-  let app, db;
-  before(() => ({ app, db } = setup()));
+  let app, db, t;
+  before(async () => { ({ app, db } = setup()); t = await loginAll(app); });
   after(() => app.close());
 
   test('la table contient e-mail, téléphone et mot de passe haché, mais le profil n\'en renvoie aucun', async () => {
-    const row = db.prepare('SELECT email, phone, password_hash FROM users WHERE id = 1').get();
+    const row = db.prepare('SELECT email, phone, password_hash FROM users WHERE id = ?').get(ACCOUNTS.lea.id);
     assert.ok(row.email && row.phone && row.password_hash.startsWith('scrypt$'));
 
-    const res = await app.inject({ url: '/v1/users/1' });
+    const res = await app.inject({ url: `/v1/users/${ACCOUNTS.lea.id}`, headers: bearer(t.lea) });
     assert.equal(res.statusCode, 200);
-    assert.deepEqual(Object.keys(res.json()).sort(), ['city', 'createdAt', 'firstName', 'id', 'lastName']);
+    assert.deepEqual(Object.keys(res.json()).sort(), ['city', 'createdAt', 'firstName', 'id', 'lastName', 'role']);
     assert.ok(!res.body.includes(row.email));
     assert.ok(!res.body.includes(row.phone));
     assert.ok(!res.body.includes(row.password_hash));
   });
 
   test('une commande ne renvoie pas non plus l\'utilisateur complet', async () => {
-    const res = await app.inject({ url: '/v1/orders/1' });
+    const res = await app.inject({ url: '/v1/orders/1', headers: bearer(t.admin) });
     assert.deepEqual(Object.keys(res.json().user).sort(), ['firstName', 'id']);
     assert.ok(!/email|phone|password/i.test(res.body));
   });
 });
 
 describe('Erreurs', () => {
-  let app;
-  before(() => ({ app } = setup()));
+  let app, t;
+  before(async () => { ({ app } = setup()); t = await loginAll(app); });
   after(() => app.close());
 
   test('une commande qui n\'existe pas : 404 au format commun', async () => {
-    const body = assertProblem(await app.inject({ url: '/v1/orders/999999' }), 404);
+    const body = assertProblem(await app.inject({ url: '/v1/orders/999999', headers: bearer(t.lea) }), 404);
     assert.match(body.detail, /999999/);
   });
 
   test('panier vide : 422 qui dit quoi corriger', async () => {
-    const res = await app.inject({ method: 'POST', url: '/v1/restaurants/1/orders', payload: { userId: 1, items: [] } });
+    const res = await app.inject({ method: 'POST', url: '/v1/restaurants/1/orders', headers: bearer(t.lea), payload: { items: [] } });
     const body = assertProblem(res, 422);
     assert.equal(body.errors[0].field, 'items');
   });
@@ -178,87 +136,103 @@ describe('Erreurs', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/v1/restaurants/1/orders',
-      headers: { 'content-type': 'application/json' },
-      payload: '{"userId": 1, "items": [',
+      headers: { ...bearer(t.lea), 'content-type': 'application/json' },
+      payload: '{"items": [',
     });
     const body = assertProblem(res, 400);
     assert.equal(body.type, 'invalid-json');
   });
 
-  test('toutes les erreurs ont exactement la même forme', async () => {
+  test('toutes les erreurs ont exactement la même forme (401 et 403 du bloc 2 compris)', async () => {
     const shapes = await Promise.all([
-      app.inject({ url: '/v1/orders/999999' }),
-      app.inject({ url: '/v1/orders/abc' }),
-      app.inject({ url: '/v1/route-inconnue' }),
-      app.inject({ method: 'POST', url: '/v1/restaurants/1/orders', payload: { userId: 1, items: [] } }),
+      app.inject({ url: '/v1/orders/999999', headers: bearer(t.lea) }),
+      app.inject({ url: '/v1/orders/abc', headers: bearer(t.lea) }),
+      app.inject({ url: '/v1/route-inconnue', headers: bearer(t.lea) }),
+      app.inject({ method: 'POST', url: '/v1/restaurants/1/orders', headers: bearer(t.lea), payload: { items: [] } }),
+      app.inject({ url: '/v1/orders' }),
+      app.inject({ url: '/v1/admin/orders', headers: bearer(t.lea) }),
     ]).then((list) => list.map((r) => Object.keys(r.json()).filter((k) => k !== 'errors').sort()));
     for (const s of shapes) assert.deepEqual(s, ERROR_KEYS);
   });
 });
 
 describe('Rate limit', () => {
-  let app, db;
-  before(() => ({ app, db } = setup({ rateLimit: { max: 5, windowMs: 60_000 } })));
+  let app, db, t;
+  before(async () => {
+    ({ app, db } = setup({ rateLimit: { max: 5, windowMs: 60_000 } }));
+    // Connexions faites avec un compteur large, puis on remplace par une app limitée à 5 requêtes par compte.
+    const big = setup();
+    t = await loginAll(big.app);
+    await big.app.close();
+  });
   after(() => app.close());
 
   test('au-delà de la limite : 429 avec Retry-After, sans toucher la base, et un autre client passe', async () => {
-    const asA = { 'x-api-key': 'client-a' };
-    for (let i = 0; i < 5; i++) assert.equal((await app.inject({ url: '/v1/orders/1', headers: asA })).statusCode, 200);
+    const asLea = bearer(t.lea);
+    for (let i = 0; i < 5; i++) assert.equal((await app.inject({ url: '/v1/orders?limit=1', headers: asLea })).statusCode, 200);
 
     const spy = spyOnDb(db);
-    const refused = await app.inject({ url: '/v1/orders/1', headers: asA });
+    const refused = await app.inject({ url: '/v1/orders?limit=1', headers: asLea });
     spy.restore();
     assertProblem(refused, 429);
     assert.ok(Number(refused.headers['retry-after']) > 0);
     assert.equal(spy.queries, 0, 'une requête refusée ne doit pas toucher la base');
 
-    const other = await app.inject({ url: '/v1/orders/1', headers: { 'x-api-key': 'client-b' } });
+    const other = await app.inject({ url: '/v1/orders?limit=1', headers: bearer(t.hugo) });
     assert.equal(other.statusCode, 200);
+  });
+
+  test('changer d\'en-tête X-Api-Key ne contourne plus la limite', async () => {
+    const res = await app.inject({ url: '/v1/orders?limit=1', headers: { ...bearer(t.lea), 'x-api-key': 'cle-inventee-123' } });
+    assert.equal(res.statusCode, 429);
   });
 });
 
 describe('Code promo (étape 7)', () => {
-  let app;
-  before(() => ({ app } = setup()));
+  let app, t;
+  before(async () => { ({ app } = setup()); t = await loginAll(app); });
   after(() => app.close());
 
   const items = [{ dishId: 1, quantity: 2 }, { dishId: 2, quantity: 1 }];
 
   test('avec BIENVENUE10, le total baisse de 10 % une seule fois', async () => {
-    const without = await createOrder(app, { userId: 1, items });
-    const withCode = await createOrder(app, { userId: 1, items, promoCode: 'BIENVENUE10' });
+    const without = await createOrder(app, t.lea, { items });
+    const withCode = await createOrder(app, t.lea, { items, promoCode: 'BIENVENUE10' });
     assert.equal(withCode.subtotalCents, without.totalCents);
     assert.equal(withCode.discountCents, Math.round(without.totalCents * 0.1));
     assert.equal(withCode.totalCents, without.totalCents - withCode.discountCents);
   });
 
   test('sans code, la commande est identique à avant (mêmes champs, même total)', async () => {
-    const order = await createOrder(app, { userId: 1, items });
+    const order = await createOrder(app, t.lea, { items });
     for (const k of ['id', 'status', 'restaurant', 'user', 'items', 'totalCents', 'currency', 'createdAt']) assert.ok(k in order);
     assert.equal(order.discountCents, 0);
     assert.equal(order.totalCents, order.subtotalCents);
   });
 
   test('un code expiré est refusé (422), pas ignoré en silence', async () => {
-    const res = await app.inject({ method: 'POST', url: '/v1/restaurants/1/orders', payload: { userId: 1, items, promoCode: 'ETE2026' } });
+    const res = await app.inject({ method: 'POST', url: '/v1/restaurants/1/orders', headers: bearer(t.lea), payload: { items, promoCode: 'ETE2026' } });
     assertProblem(res, 422);
   });
 });
 
 describe('Position du livreur (bonus)', () => {
-  let app;
-  before(() => ({ app } = setup({ courierRateLimit: { max: 5, windowMs: 10_000 } })));
+  let app, t;
+  before(async () => { ({ app } = setup({ courierRateLimit: { max: 5, windowMs: 10_000 } })); t = await loginAll(app); });
   after(() => app.close());
 
   test('un livreur qui envoie trop reçoit des 429, un autre livreur n\'est pas gêné', async () => {
-    const send = (id) => app.inject({ method: 'PUT', url: `/v1/couriers/${id}/position`, payload: { lat: 47.21, lng: -1.55 } });
+    // Livreur 1 = compte de Samir, livreur 2 = compte de Yanis.
+    const send = (courierId, token) => app.inject({
+      method: 'PUT', url: `/v1/couriers/${courierId}/position`, headers: bearer(token), payload: { lat: 47.21, lng: -1.55 },
+    });
     const codes = [];
-    for (let i = 0; i < 50; i++) codes.push((await send(1)).statusCode);
+    for (let i = 0; i < 50; i++) codes.push((await send(1, t.samir)).statusCode);
     assert.equal(codes.filter((c) => c === 200).length, 5);
     assert.equal(codes.filter((c) => c === 429).length, 45);
 
-    assert.equal((await send(2)).statusCode, 200);
-    const read = await app.inject({ url: '/v1/couriers/2/position' });
+    assert.equal((await send(2, t.yanis)).statusCode, 200);
+    const read = await app.inject({ url: '/v1/couriers/2/position', headers: bearer(t.lea) });
     assert.equal(read.json().lat, 47.21);
   });
 });

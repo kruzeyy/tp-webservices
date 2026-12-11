@@ -3,6 +3,13 @@
 # Prérequis : npm run seed && npm start (dans un autre terminal)
 # Usage     : bash scripts/preuves.sh
 set -u
+
+# Bloc 2 : toutes les routes du TP 1 demandent maintenant un jeton. Ce script, écrit pour l'API ouverte du TP 1,
+# n'obtiendrait que des 401 et écraserait les preuves du TP 1, gardées telles quelles dans preuves/.
+# Les résultats du TP 1 sont vérifiés avec jeton par les tests (test/api.test.js, npm test).
+# Preuves du bloc 2 : bash scripts/preuves-bloc2.sh
+echo "Script du TP 1 désactivé depuis le bloc 2 (authentification). Utilisez : bash scripts/preuves-bloc2.sh"
+exit 1
 B="${BASE_URL:-http://localhost:3001/v1}"
 OUT=preuves
 mkdir -p "$OUT"

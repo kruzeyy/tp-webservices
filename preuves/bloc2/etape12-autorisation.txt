@@ -1,0 +1,52 @@
+# Bonus (étape 12) : le parcours complet, en complément des 3 captures etape12-*.png
+# Miamzy tourne sur le port 3099 pour cette preuve, StatResto (scripts/partenaire-demo.js) sur le port 4000.
+
+## 1. Léa a cliqué « Autoriser » sur la page de Miamzy (capture 1). Miamzy redirige vers StatResto avec un code à usage unique :
+HTTP/1.1 302 Found
+location: http://localhost:4000/callback?code=<code>&state=<state>
+StatResto a échangé le code contre un jeton limité, et lit les commandes de Léa (capture 2).
+
+## 2. Léa voit les applications qu'elle a autorisées
+$ curl localhost:3099/v1/authorizations -H "Authorization: Bearer <jeton de Léa>"
+HTTP/1.1 200 OK
+ratelimit-limit: 100
+ratelimit-remaining: 99
+content-type: application/json; charset=utf-8
+content-length: 128
+Date: Fri, 11 Dec 2026 10:32:34 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"data":[{"id":1,"clientId":"statresto","clientName":"StatResto","scope":"orders:read","createdAt":"2026-12-11T10:32:21.047Z"}]}
+
+## 3. Hugo essaie de révoquer l'accord de Léa -> 404
+$ curl -X DELETE localhost:3099/v1/authorizations/1 -H "Authorization: Bearer <jeton de Hugo>"
+HTTP/1.1 404 Not Found
+ratelimit-limit: 100
+ratelimit-remaining: 99
+content-type: application/problem+json; charset=utf-8
+content-length: 107
+Date: Fri, 11 Dec 2026 10:32:45 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"type":"not-found","title":"Ressource introuvable","status":404,"detail":"L'autorisation 1 n'existe pas."}
+
+## 4. Léa révoque l'accès de StatResto -> 204
+$ curl -X DELETE localhost:3099/v1/authorizations/1 -H "Authorization: Bearer <jeton de Léa>"
+HTTP/1.1 204 No Content
+ratelimit-limit: 100
+ratelimit-remaining: 96
+Date: Fri, 11 Dec 2026 10:32:45 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+
+## 5. StatResto relit les commandes avec le même jeton : Miamzy répond 401 (capture 3)
+
+## 6. En base : l'accord est marqué révoqué
+┌─────────┬────┬─────────┬─────────────┬───────────────┬────────────────────────────┬────────────────────────────┐
+│ (index) │ id │ user_id │ client_id   │ scope         │ created_at                 │ revoked_at                 │
+├─────────┼────┼─────────┼─────────────┼───────────────┼────────────────────────────┼────────────────────────────┤
+│ 0       │ 1  │ 1       │ 'statresto' │ 'orders:read' │ '2026-12-11T10:32:21.047Z' │ '2026-12-11T10:32:45.021Z' │
+└─────────┴────┴─────────┴─────────────┴───────────────┴────────────────────────────┴────────────────────────────┘

@@ -34,3 +34,87 @@ SEARCH orders USING INTEGER PRIMARY KEY (rowid>?)
 ```
 
 SQLite saute directement au bon id grâce à la clé primaire, puis lit au plus `limit + 1` lignes, quelle que soit la taille de la table. Pour une demande à `limit=100000`, la requête n'est même pas envoyée : l'API répond 400 avant.
+
+---
+
+# Journal de décisions, bloc 2 — Groupe : Maxime Pontus (solo)
+
+Bibliothèques ajoutées : `jsonwebtoken` (jetons JWT). Hachage des mots de passe : `scrypt`, intégré à Node (`node:crypto`).
+
+## Étape 1 — Comptes et rôles
+- **Ce qu'on a décidé :** trois rôles dans une colonne `users.role` (`client` par défaut, `courier`, `admin`). L'inscription `POST /v1/auth/register` crée toujours un client : un champ `role` envoyé est ignoré. Mots de passe hachés avec **scrypt** (N = 2^14, r = 8, p = 1, sel aléatoire de 16 octets par compte, environ 20 ms par calcul). Le seed crée 5 comptes de démo : 2 clients, 2 livreurs, 1 admin.
+
+  | Action | client | courier (livreur) | admin |
+  |---|---|---|---|
+  | Lister / consulter des commandes | les siennes | celles qu'il livre | toutes |
+  | Créer et payer une commande | les siennes | non | non |
+  | Passer une commande à `delivered` | non | celles qu'il livre | non |
+  | Consulter son profil / le modifier | oui / oui | oui / oui | tous / le sien |
+  | Lister toutes les commandes (`/v1/admin/orders`) | non | non | oui |
+  | Émettre / révoquer un jeton partenaire | non | non | oui |
+  | Envoyer sa position (bonus TP 1) | non | la sienne | non |
+
+- **Pourquoi :** scrypt est une fonction lente exprès et gourmande en mémoire : un attaquant qui vole la base ne peut tester que quelques dizaines de mots de passe par seconde et par cœur, au lieu de milliards avec SHA-256. Elle est recommandée par l'OWASP avec Argon2 et bcrypt, et elle est intégrée à Node : aucune dépendance native à compiler. **Personne ne crée d'admin par l'API** : seulement un script lancé sur le serveur (le seed), avec un mot de passe lu dans `.env`. Sinon, une seule faille sur la route d'inscription donnerait les pleins pouvoirs.
+- **Ce qu'on a écarté, et pourquoi :** SHA-256, trop rapide (voir plus haut). Argon2 et bcrypt : très bien aussi, mais ce sont des modules natifs à compiler, alors que scrypt fait le même travail sans rien installer. Une route « créer un admin » réservée aux admins : inutile pour ce projet, et c'est une porte de plus à protéger.
+
+## Étape 2 — Une connexion qui rend un jeton
+- **Ce qu'on a décidé :** `POST /v1/auth/login` renvoie un JWT **HS256** valable **15 minutes** (`TOKEN_TTL_SECONDS`, 900 au maximum, refusé au démarrage au-delà). Contenu : `sub` (id), `role`, `typ`, `iat`, `exp`, `iss`, `aud`. Mauvais mot de passe ou compte inexistant : le même 401 « Identifiants incorrects. ». Sans jeton, ou avec un jeton expiré : 401 avec l'en-tête `WWW-Authenticate: Bearer`.
+- **Pourquoi :** un JWT est signé, pas chiffré : tout le monde peut lire son contenu. On n'y met donc que le strict minimum (qui, avec quel rôle, jusqu'à quand), jamais d'e-mail, de téléphone ou de mot de passe. HS256 suffit : c'est la même API qui émet et vérifie les jetons, une seule clé secrète suffit. 15 minutes limitent les dégâts d'un jeton volé. Quand le compte n'existe pas, on calcule quand même un scrypt sur une empreinte factice : sinon la réponse serait plus rapide, et le temps de réponse révélerait quels comptes existent.
+- **Ce qu'on a écarté, et pourquoi :** RS256 (clé privée et clé publique) : utile quand plusieurs services vérifient les jetons, ce n'est pas notre cas. Un jeton de rafraîchissement : le client se reconnecte toutes les 15 minutes, c'est acceptable pour ce TP. On le noterait comme prochaine étape. Un 404 « aucun compte avec cet e-mail » : il dirait à l'attaquant quels comptes existent (cas 2 de la partie 1).
+
+## Étape 3 — Un jeton qu'on ne peut pas modifier
+- **Ce qu'on a décidé :** le jeton est **vérifié, jamais seulement lu** : `jwt.verify(jeton, clé, { algorithms: ['HS256'], issuer, audience })` dans `src/auth.js`. Un jeton sans `exp` est aussi refusé. Rôle modifié à la main, jeton sans signature (`alg: none`), jeton signé avec une autre clé : 401.
+- **Pourquoi :** `verify` recalcule la signature avec notre clé : changer une seule lettre du contenu la rend fausse. La liste des algorithmes est imposée par le serveur et ne vient pas de l'en-tête du jeton : un jeton `alg: none` est donc refusé.
+- **Ce qu'on a écarté, et pourquoi :** `jwt.decode` : il lit sans rien vérifier. C'est exactement l'incident 3 du cours, et le sabotage 2 de `preuves/bloc2/etape11-sabotage.txt` montre 4 tests qui passent au rouge si on l'utilise.
+
+## Étape 4 — Chacun ses commandes
+- **Ce qu'on a décidé :** l'identité vient **uniquement du jeton** (`req.identity`), jamais de l'URL ni du corps. Le propriétaire fait partie de la requête SQL : `WHERE user_id = ?` (client) ou `WHERE courier_id = ?` (livreur). Un admin voit tout. La commande ou le profil de quelqu'un d'autre, et le paiement de la commande d'un autre : **404**, avec exactement le même message qu'une ressource inexistante. Les clés d'idempotence sont rangées par utilisateur.
+- **Pourquoi :** avec 403, Hugo apprendrait que la commande 2088 existe : en bouclant sur les numéros, il saurait combien Miamzy a de commandes et lesquelles existent. Avec 404, il n'apprend rien. Mettre le propriétaire dans la requête évite de l'oublier après coup : la base ne renvoie tout simplement pas la ligne. Le `userId` que le TP 1 attendait dans le corps de la création de commande est maintenant ignoré. Sinon, Hugo pourrait commander au nom de Léa.
+- **Ce qu'on a écarté, et pourquoi :** 403 (il confirme l'existence de l'objet). Des identifiants impossibles à deviner (UUID) à la place du contrôle : un identifiant finit toujours par fuiter, ce n'est pas un contrôle d'accès.
+
+## Étape 5 — Des routes réservées
+- **Ce qu'on a décidé :** chaque route déclare sa règle dans sa configuration : `config.access = 'public'` ou `{ roles: [...] }`. Un seul hook `onRequest` (`src/app.js`) l'applique à toutes les routes : 401 sans jeton, 403 si le rôle n'est pas dans la liste. **Refus par défaut :** une route sans règle fait planter le démarrage de l'API (hook `onRoute`). Routes réservées : `GET /v1/admin/orders` et les jetons partenaires (admin), `PATCH /v1/orders/{id}` (livreur affecté).
+- **Pourquoi :** le contrôle est au même endroit pour toutes les routes, et il ne dépend pas de la mémoire du développeur. Si on oublie la règle sur une nouvelle route, on le voit tout de suite au démarrage (et un test le vérifie), au lieu d'avoir une faille silencieuse.
+- **Ce qu'on a écarté, et pourquoi :** un `if (role !== 'admin')` au début de chaque route : le jour où on l'oublie, la route est ouverte. Cacher les boutons dans le front : l'attaquant appelle l'API directement (cas 5 de la partie 1).
+
+## Étape 6 — Une connexion qu'on ne peut pas forcer
+- **Ce qu'on a décidé :** deux compteurs d'échecs (`src/loginGuard.js`). **Par compte :** 5 échecs, puis le compte est bloqué 15 minutes. **Par adresse IP :** 20 échecs, puis l'adresse est bloquée 15 minutes. Le blocage est vérifié **avant** le mot de passe : pendant le blocage, même le bon mot de passe reçoit 429 avec `Retry-After`. Chaque échec est noté dans les journaux (`event: login_failed`, e-mail, IP), jamais le mot de passe tenté.
+- **Pourquoi :** compter par compte arrête la force brute sur un compte. Compter par IP arrête le *password spraying* (un mot de passe courant essayé sur des milliers de comptes, une fois chacun). Le blocage est temporaire et non définitif : sinon n'importe qui pourrait bloquer le compte de Léa pour toujours avec 5 mauvais essais. **La limite du TP 1 ne suffit pas** : 100 requêtes par minute, c'est 144 000 mots de passe essayés par jour et par adresse. Et elle compte toutes les routes ensemble, pas les échecs de connexion.
+- **Ce qu'on a écarté, et pourquoi :** un blocage définitif (attaque par déni de service sur les comptes des autres). Un compteur par IP seulement (contourné en changeant d'adresse, et il bloque toute une école derrière une même IP). Avec 3 serveurs : même remarque qu'à l'étape 6 du TP 1, les compteurs devraient être rangés dans Redis.
+- **Correction d'une faille du TP 1 :** le compteur général comptait par en-tête `X-Api-Key` quand le client en envoyait un. Cet en-tête n'était pas vérifié : en le changeant à chaque requête, un attaquant n'était jamais limité. Il compte maintenant par compte vérifié (jeton), sinon par adresse IP. Un test vérifie qu'un `X-Api-Key` inventé ne contourne plus la limite.
+
+## Étape 7 — Des champs et des valeurs vérifiés
+- **Ce qu'on a décidé :** chaque route d'écriture lit une **liste blanche** de champs et ignore tout le reste. Création de commande : `items[].dishId`, `items[].quantity` (1 à 99), `promoCode`. Profil (`PATCH /v1/users/{id}`, nouveau) : `firstName`, `lastName`, `city` (1 à 50 caractères). Statut : `status`, parmi `pending`, `paid`, `delivered`, et seul `delivered` est permis au livreur. Erreur de type : 400. Valeur interdite (quantité négative, statut inconnu) : 422.
+- **Pourquoi :** calculés par le serveur, jamais reçus du client : le prix, le total, la remise, le statut, l'identifiant du propriétaire (il vient du jeton) et le rôle (il ne se change par aucune route). Dans le `UPDATE` du profil, les noms de colonnes viennent d'une table écrite dans le code (`EDITABLE_FIELDS`), et les valeurs passent en paramètres.
+- **Ce qu'on a écarté, et pourquoi :** recopier `req.body` en base (affectation de masse, cas 6 de la partie 1). Refuser avec une erreur tout champ inconnu : plus strict, mais les applis du TP 1 envoient encore `userId`. L'ignorer les laisse fonctionner.
+
+## Étape 8 — Une recherche sans injection
+- **Ce qu'on a décidé :** `GET /v1/restaurants?q=piz`, ouverte à tous. Requête préparée : `SELECT id, name, city FROM restaurants WHERE name LIKE ? ESCAPE '\' ORDER BY name, id LIMIT ?`. Le texte cherché est une valeur passée à part. Les jokers `%` et `_` sont échappés.
+- **Pourquoi :** la base reçoit d'abord la structure de la requête, puis les valeurs : une apostrophe dans `q` ne peut plus fermer la chaîne. `' OR '1'='1` est cherché comme un nom de restaurant : 0 résultat. On a vérifié tout le projet : les seules requêtes construites avec `${...}` y insèrent des `?` (liste `IN (?, ?)`) ou des noms de colonnes écrits dans le code, jamais du texte reçu (voir `preuves/bloc2/etape8-recherche.txt`).
+- **Ce qu'on a écarté, et pourquoi :** coller le texte dans la requête (cas 7 de la partie 1). Filtrer les apostrophes à la main : on oublie toujours un cas, la requête préparée règle le problème à la racine.
+
+## Étape 9 — Aucun secret dans le code
+- **Ce qu'on a décidé :** nos secrets sont `JWT_SECRET` (clé de signature), `ADMIN_PASSWORD` (compte admin du seed) et, avec le bonus, `OAUTH_CLIENT_SECRET` (secret de l'application partenaire de démo, rangé haché en base). SQLite n'a pas de mot de passe : c'est un fichier local, et son chemin `DB_PATH` n'est pas un secret. Les secrets vivent dans `.env`, ignoré par Git. `.env.example` est commité **sans valeurs**. Un nouveau membre lance `npm run init-env` : le script crée **son propre** `.env` avec une clé aléatoire de 64 caractères. L'API refuse de démarrer si la clé fait moins de 32 caractères. Dans les tests, la clé est tirée au hasard à chaque lancement.
+- **Pourquoi :** une clé écrite dans le code est lue par tous ceux qui ont le dépôt, et l'historique Git la garde même après suppression (cas 8 de la partie 1). Générer la clé sur chaque poste évite d'avoir à la faire circuler par message. La recherche dans tout l'historique (`preuves/bloc2/etape9-secrets.txt`) ne trouve ni la clé, ni le mot de passe admin.
+- **Ce qu'on a écarté, et pourquoi :** une valeur par défaut dans le code « pour que ça marche tout de suite » (c'est un secret dans le code). Un coffre à secrets (Vault…) : la bonne solution en production, disproportionné pour ce TP. Si un secret fuit un jour : on le **change** d'abord (rotation), on nettoie l'historique ensuite.
+
+## Étape 10 — Un jeton partenaire en lecture seule
+- **Ce qu'on a décidé :** l'admin émet un jeton partenaire avec `POST /v1/admin/partner-tokens`. C'est un JWT signé avec `typ: partner`, `scope: orders:read`, `rid` (le restaurant) et `jti` (son numéro), valable 30 jours. Le droit est vérifié **dans le hook commun** : la route `GET /v1/restaurants/{id}/orders` demande le rôle `partner` et le scope `orders:read`, et la route compare `rid` au restaurant demandé. Créer ou payer une commande, ou lire un autre restaurant : 403. La réponse ne contient aucune donnée client. **Révocation :** `DELETE /v1/admin/partner-tokens/{id}` note `revoked_at` dans la table `partner_tokens`. Le hook vérifie cette table pour chaque jeton partenaire, et un jeton révoqué reçoit 401.
+- **Pourquoi :** le jeton dit lui-même ce qu'il autorise (un droit, un restaurant), comme un scope OAuth 2. On ne stocke que son numéro, pas le jeton : si la base fuit, les jetons ne fuient pas. Révoquer un partenaire ne touche ni les autres partenaires ni les clients, alors que changer la clé de signature déconnecterait tout le monde.
+- **Ce qu'on a écarté, et pourquoi :** une clé d'API unique qui ouvre tout (cas 4 de la partie 1). Une durée de 15 minutes comme les clients : un partenaire serveur à serveur n'a pas d'utilisateur pour se reconnecter. On compense par la révocation. Le parcours avec écran d'accord : voir l'étape 12.
+
+## Étape 11 — Les tests de sécurité
+- **Ce qu'on a décidé :** `test/securite.test.js` contient 39 tests : au moins un par règle du cours (BOLA, force brute, JWT modifiés, jeton partenaire, rôles et refus par défaut, validation, injection, secrets), et 8 pour le bonus. `npm test` lance aussi les 18 tests du TP 1, adaptés au jeton : 57 tests au total. Les comptes de démo viennent du seed sur une base en mémoire. Les jetons sont obtenus par un vrai `POST /v1/auth/login`, et les jetons d'attaque sont fabriqués avec `jsonwebtoken`.
+- **Pourquoi :** chaque test vérifie un **refus** (le bon code) **et** que rien n'a changé en base (aucun paiement, statut inchangé, rôle toujours `client`). Vérifié par sabotage : retirer le contrôle du propriétaire, utiliser `decode` au lieu de `verify`, coller le texte dans la requête SQL, rendre `role` modifiable ou ne plus vérifier la révocation OAuth fait passer au moins un test au rouge (`preuves/bloc2/etape11-sabotage.txt`).
+- **Ce qu'on a écarté, et pourquoi :** tester seulement les codes HTTP (cas 9 de la partie 1 du TP 1). Des comptes de test avec des mots de passe écrits dans les tests : la clé de signature et le mot de passe admin sont tirés au hasard à chaque lancement.
+
+## Étape 12 (bonus) — L'écran d'autorisation
+- **Ce qu'on a décidé :** un OAuth 2 simplifié, parcours *Authorization Code*.
+  1. L'application partenaire (StatResto, `scripts/partenaire-demo.js`, sur son propre port 4000) est **enregistrée une fois** dans `oauth_clients` : identifiant, adresse de retour exacte, droits possibles, secret haché.
+  2. Elle renvoie le client vers `GET /v1/oauth/authorize`, une **page de Miamzy** : « L'application StatResto souhaite : lire vos commandes. Refuser / Autoriser ». Le client y tape son e-mail et son mot de passe **Miamzy**.
+  3. **Refuser :** retour vers l'application avec `error=access_denied`, sans rien créer. **Autoriser :** Miamzy enregistre l'accord (`oauth_grants`) et renvoie vers l'application avec un **code à usage unique**, valable 60 secondes et rangé haché.
+  4. L'application échange le code, **de serveur à serveur et avec son secret**, sur `POST /v1/oauth/token`. Elle reçoit un JWT `typ: delegated` : un seul client (`uid`), un seul droit (`orders:read`), 1 heure, `jti` = numéro de l'accord.
+  5. Avec ce jeton, elle lit **les commandes de ce client seulement**. Créer une commande, payer ou lire le profil : 403. Commande d'un autre client : 404.
+  6. Le client voit ses accords (`GET /v1/authorizations`) et en retire un (`DELETE /v1/authorizations/{id}`). Le hook commun vérifie l'accord à chaque requête : le jeton est refusé (401) dès la requête suivante.
+- **Pourquoi :** le mot de passe n'est tapé que chez Miamzy. L'application ne le voit jamais, elle ne reçoit qu'un jeton limité, lié à un client et à un droit. Tant que l'adresse de retour n'est pas vérifiée (identique à celle enregistrée), Miamzy ne redirige **jamais** : sinon un pirate se servirait de Miamzy pour récupérer les codes chez lui. Le formulaire passe par la même vérification que la connexion (`checkCredentials`), donc il a le même blocage après 5 échecs. La page échappe tout texte venu de l'URL (pas de XSS) et refuse d'être affichée dans un cadre (`frame-ancestors 'none'`, contre le détournement de clic). Un code rejoué révoque l'accord par prudence : quelqu'un l'a sans doute intercepté. L'application de démo vérifie le paramètre `state` contre le CSRF.
+- **Ce qu'on a écarté, et pourquoi :** PKCE, qui protège le code quand l'application n'a pas de serveur (appli mobile). Notre application a un serveur et un secret, donc on le noterait comme prochaine étape. Une session par cookie sur la page d'accord : le client retape son mot de passe à chaque accord, ce qui évite d'avoir à gérer une session et une protection CSRF côté Miamzy. Les jetons de rafraîchissement : le jeton dure 1 heure, puis l'application redemande l'accord.

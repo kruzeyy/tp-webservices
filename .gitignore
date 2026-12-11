@@ -1,2 +1,6 @@
 node_modules/
 data/
+# Secrets : jamais dans Git. Le modèle sans valeurs est .env.example
+.env
+.env.*
+!.env.example

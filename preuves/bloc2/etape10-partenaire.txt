@@ -1,0 +1,93 @@
+# L'admin émet un jeton partenaire pour le restaurant 3, droit orders:read seulement
+{"id":1,"partnerName":"StatResto","restaurantId":3,"scope":"orders:read","expiresAt":"2027-01-10T10:35:44.178Z","token":"<jeton>"}
+
+# Contenu du jeton partenaire, décodé
+{
+  typ: 'partner',
+  scope: 'orders:read',
+  rid: 3,
+  iat: 1796985344,
+  exp: 1799577344,
+  aud: 'miamzy-api',
+  iss: 'miamzy-api',
+  sub: 'partner-1',
+  jti: '1'
+}
+
+$ curl http://localhost:3099/v1/restaurants/3/orders?limit=3 -H Authorization: Bearer <jeton>
+# Lire les commandes du restaurant 3 -> 200 (sans identifiant client)
+HTTP/1.1 200 OK
+ratelimit-limit: 100
+ratelimit-remaining: 99
+content-type: application/json; charset=utf-8
+content-length: 404
+Date: Fri, 11 Dec 2026 10:35:44 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"data":[{"id":56,"restaurantId":3,"status":"pending","totalCents":2150,"currency":"EUR","createdAt":"2026-05-07T00:23:02.400Z"},{"id":69,"restaurantId":3,"status":"paid","totalCents":7350,"currency":"EUR","createdAt":"2026-05-07T11:36:57.600Z"},{"id":75,"restaurantId":3,"status":"paid","totalCents":790,"currency":"EUR","createdAt":"2026-05-07T16:48:00.000Z"}],"pagination":{"limit":3,"nextCursor":75}}
+
+$ curl -X POST http://localhost:3099/v1/restaurants/3/orders -H Authorization: Bearer <jeton> -H Content-Type: application/json -d {"items":[{"dishId":17,"quantity":1}]}
+# Créer une commande -> 403
+HTTP/1.1 403 Forbidden
+ratelimit-limit: 100
+ratelimit-remaining: 98
+content-type: application/problem+json; charset=utf-8
+content-length: 127
+Date: Fri, 11 Dec 2026 10:35:44 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"type":"forbidden","title":"Accès refusé","status":403,"detail":"Cette action n'est pas permise pour le rôle \"partner\"."}
+
+$ curl -X POST http://localhost:3099/v1/orders/1/payments -H Authorization: Bearer <jeton> -H Idempotency-Key: partenaire-0001
+# Payer une commande -> 403
+HTTP/1.1 403 Forbidden
+ratelimit-limit: 100
+ratelimit-remaining: 97
+content-type: application/problem+json; charset=utf-8
+content-length: 127
+Date: Fri, 11 Dec 2026 10:35:44 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"type":"forbidden","title":"Accès refusé","status":403,"detail":"Cette action n'est pas permise pour le rôle \"partner\"."}
+
+$ curl http://localhost:3099/v1/restaurants/4/orders?limit=3 -H Authorization: Bearer <jeton>
+# Lire les commandes d'un autre restaurant (4) -> 403
+HTTP/1.1 403 Forbidden
+ratelimit-limit: 100
+ratelimit-remaining: 96
+content-type: application/problem+json; charset=utf-8
+content-length: 128
+Date: Fri, 11 Dec 2026 10:35:44 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"type":"forbidden","title":"Accès refusé","status":403,"detail":"Ce jeton ne donne accès qu'aux commandes du restaurant 3."}
+
+$ curl -X DELETE http://localhost:3099/v1/admin/partner-tokens/1 -H Authorization: Bearer <jeton>
+# L'admin révoque ce partenaire, et lui seul -> 204
+HTTP/1.1 204 No Content
+ratelimit-limit: 100
+ratelimit-remaining: 97
+Date: Fri, 11 Dec 2026 10:35:44 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+
+
+$ curl http://localhost:3099/v1/restaurants/3/orders?limit=3 -H Authorization: Bearer <jeton>
+# Le même jeton, après révocation -> 401
+HTTP/1.1 401 Unauthorized
+ratelimit-limit: 100
+ratelimit-remaining: 95
+www-authenticate: Bearer
+content-type: application/problem+json; charset=utf-8
+content-length: 121
+Date: Fri, 11 Dec 2026 10:35:44 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"type":"unauthorized","title":"Authentification requise","status":401,"detail":"Ce jeton partenaire a été révoqué."}
+

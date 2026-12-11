@@ -1,4 +1,4 @@
-import { badRequest } from './errors.js';
+import { badRequest, unprocessable } from './errors.js';
 
 export const DEFAULT_LIMIT = 20;
 export const MAX_LIMIT = 100;
@@ -38,31 +38,53 @@ export function parseCursor(value) {
   return n;
 }
 
-// Vérifie la forme du corps de création de commande.
-// Les erreurs de forme (types) donnent un 400. Le panier vide est traité à part (422) dans la route.
-export function checkCreateOrderShape(body) {
+// Bloc 2, étape 7 : on ne lit que les champs prévus. Tout le reste est ignoré :
+// userId (l'identité vient du jeton), un prix, un total, un statut… n'entrent jamais en base.
+// Erreur de type (texte au lieu d'un nombre) : 400. Valeur hors des bornes (quantité négative) : 422.
+export function checkCreateOrder(body) {
   if (body === null || typeof body !== 'object' || Array.isArray(body)) {
-    throw badRequest('Le corps doit être un objet JSON : { "userId": 1, "items": [{ "dishId": 1, "quantity": 2 }] }.');
+    throw badRequest('Le corps doit être un objet JSON : { "items": [{ "dishId": 1, "quantity": 2 }] }.');
   }
-  const errors = [];
-  if (!isPositiveInt(body.userId)) errors.push({ field: 'userId', message: 'entier positif obligatoire' });
+  const typeErrors = [];
+  const valueErrors = [];
   if (!Array.isArray(body.items)) {
-    errors.push({ field: 'items', message: 'tableau obligatoire, ex. [{ "dishId": 1, "quantity": 2 }]' });
+    typeErrors.push({ field: 'items', message: 'tableau obligatoire, ex. [{ "dishId": 1, "quantity": 2 }]' });
   } else {
     body.items.forEach((item, i) => {
       if (item === null || typeof item !== 'object') {
-        errors.push({ field: `items[${i}]`, message: 'objet { dishId, quantity } attendu' });
+        typeErrors.push({ field: `items[${i}]`, message: 'objet { dishId, quantity } attendu' });
         return;
       }
-      if (!isPositiveInt(item.dishId)) errors.push({ field: `items[${i}].dishId`, message: 'entier positif obligatoire' });
-      if (!Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 99) {
-        errors.push({ field: `items[${i}].quantity`, message: 'entier entre 1 et 99' });
-      }
+      if (!Number.isInteger(item.dishId)) typeErrors.push({ field: `items[${i}].dishId`, message: 'entier obligatoire' });
+      else if (item.dishId < 1) valueErrors.push({ field: `items[${i}].dishId`, message: 'entier positif' });
+      if (!Number.isInteger(item.quantity)) typeErrors.push({ field: `items[${i}].quantity`, message: 'entier obligatoire' });
+      else if (item.quantity < 1 || item.quantity > 99) valueErrors.push({ field: `items[${i}].quantity`, message: 'entier entre 1 et 99' });
     });
   }
-  if (body.promoCode !== undefined && body.promoCode !== null &&
-      (typeof body.promoCode !== 'string' || body.promoCode.trim() === '' || body.promoCode.length > 30)) {
-    errors.push({ field: 'promoCode', message: 'texte de 1 à 30 caractères, facultatif' });
+  if (body.promoCode !== undefined && body.promoCode !== null) {
+    if (typeof body.promoCode !== 'string') typeErrors.push({ field: 'promoCode', message: 'texte attendu' });
+    else if (body.promoCode.trim() === '' || body.promoCode.length > 30) valueErrors.push({ field: 'promoCode', message: 'texte de 1 à 30 caractères, facultatif' });
   }
-  if (errors.length) throw badRequest('Le corps de la commande contient des champs invalides.', errors);
+  if (typeErrors.length) throw badRequest('Le corps de la commande contient des champs invalides.', typeErrors);
+  if (valueErrors.length) throw unprocessable('Certaines valeurs de la commande ne sont pas permises.', valueErrors);
+
+  // On ne garde que ce qui est prévu.
+  return {
+    items: body.items.map((it) => ({ dishId: it.dishId, quantity: it.quantity })),
+    promoCode: body.promoCode ?? null,
+  };
+}
+
+// Vérifie un texte court (prénom, ville…). Renvoie l'erreur à ajouter, ou null.
+export function checkText(value, field, { min = 1, max = 50 } = {}) {
+  if (typeof value !== 'string' || value.trim().length < min || value.trim().length > max) {
+    return { field, message: `texte de ${min} à ${max} caractères` };
+  }
+  return null;
+}
+
+export function requireObject(body, example) {
+  if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+    throw badRequest(`Le corps doit être un objet JSON, par exemple ${example}.`);
+  }
 }

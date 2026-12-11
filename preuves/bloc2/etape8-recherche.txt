@@ -1,0 +1,34 @@
+$ curl http://localhost:3099/v1/restaurants?q=piz
+# ?q=piz -> les pizzerias
+HTTP/1.1 200 OK
+ratelimit-limit: 100
+ratelimit-remaining: 70
+content-type: application/json; charset=utf-8
+content-length: 107
+Date: Fri, 11 Dec 2026 10:35:43 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"data":[{"id":3,"name":"Pizza Nonna","city":"Paris"},{"id":16,"name":"Pizzeria Vesuvio","city":"Rennes"}]}
+
+$ curl -G http://localhost:3099/v1/restaurants --data-urlencode q=' OR '1'='1
+# ?q=' OR '1'='1 -> 0 résultat
+HTTP/1.1 200 OK
+ratelimit-limit: 100
+ratelimit-remaining: 69
+content-type: application/json; charset=utf-8
+content-length: 11
+Date: Fri, 11 Dec 2026 10:35:43 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"data":[]}
+
+# La ligne qui construit la requête (src/routes/restaurants.js) : des ?, les valeurs passent à part
+9:export const SEARCH_RESTAURANTS_SQL =
+28:    const rows = db.prepare(SEARCH_RESTAURANTS_SQL).all(`%${escapeLike(q)}%`, limit);
+10:  "SELECT id, name, city FROM restaurants WHERE name LIKE ? ESCAPE '\\' ORDER BY name, id LIMIT ?";
+
+# Toutes les requêtes construites avec ${...} dans src/ : seuls des noms de colonnes écrits dans le code ou des "?" y entrent
+src/seed.js:141:  const count = (table) => db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
+src/routes/users.js:53:    db.prepare(`UPDATE users SET ${setClause} WHERE id = ?`).run(...updates.map(([, v]) => v), userId);

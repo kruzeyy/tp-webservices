@@ -1,0 +1,107 @@
+# Compte visé : cible-1796985342@miamzy.test (mot de passe : le-bon-mot-de-passe)
+$ curl -X POST http://localhost:3099/v1/auth/login -H Content-Type: application/json -d {"email":"cible-1796985342@miamzy.test","password":"essai-1"}
+# Essai 1, mauvais mot de passe -> 401
+HTTP/1.1 401 Unauthorized
+ratelimit-limit: 100
+ratelimit-remaining: 77
+www-authenticate: Bearer
+content-type: application/problem+json; charset=utf-8
+content-length: 107
+Date: Fri, 11 Dec 2026 10:35:43 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"type":"unauthorized","title":"Authentification requise","status":401,"detail":"Identifiants incorrects."}
+
+$ curl -X POST http://localhost:3099/v1/auth/login -H Content-Type: application/json -d {"email":"cible-1796985342@miamzy.test","password":"essai-2"}
+# Essai 2, mauvais mot de passe -> 401
+HTTP/1.1 401 Unauthorized
+ratelimit-limit: 100
+ratelimit-remaining: 76
+www-authenticate: Bearer
+content-type: application/problem+json; charset=utf-8
+content-length: 107
+Date: Fri, 11 Dec 2026 10:35:43 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"type":"unauthorized","title":"Authentification requise","status":401,"detail":"Identifiants incorrects."}
+
+$ curl -X POST http://localhost:3099/v1/auth/login -H Content-Type: application/json -d {"email":"cible-1796985342@miamzy.test","password":"essai-3"}
+# Essai 3, mauvais mot de passe -> 401
+HTTP/1.1 401 Unauthorized
+ratelimit-limit: 100
+ratelimit-remaining: 75
+www-authenticate: Bearer
+content-type: application/problem+json; charset=utf-8
+content-length: 107
+Date: Fri, 11 Dec 2026 10:35:43 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"type":"unauthorized","title":"Authentification requise","status":401,"detail":"Identifiants incorrects."}
+
+$ curl -X POST http://localhost:3099/v1/auth/login -H Content-Type: application/json -d {"email":"cible-1796985342@miamzy.test","password":"essai-4"}
+# Essai 4, mauvais mot de passe -> 401
+HTTP/1.1 401 Unauthorized
+ratelimit-limit: 100
+ratelimit-remaining: 74
+www-authenticate: Bearer
+content-type: application/problem+json; charset=utf-8
+content-length: 107
+Date: Fri, 11 Dec 2026 10:35:43 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"type":"unauthorized","title":"Authentification requise","status":401,"detail":"Identifiants incorrects."}
+
+$ curl -X POST http://localhost:3099/v1/auth/login -H Content-Type: application/json -d {"email":"cible-1796985342@miamzy.test","password":"essai-5"}
+# Essai 5, mauvais mot de passe -> 401
+HTTP/1.1 401 Unauthorized
+ratelimit-limit: 100
+ratelimit-remaining: 73
+www-authenticate: Bearer
+content-type: application/problem+json; charset=utf-8
+content-length: 107
+Date: Fri, 11 Dec 2026 10:35:43 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"type":"unauthorized","title":"Authentification requise","status":401,"detail":"Identifiants incorrects."}
+
+$ curl -X POST http://localhost:3099/v1/auth/login -H Content-Type: application/json -d {"email":"cible-1796985342@miamzy.test","password":"le-bon-mot-de-passe"}
+# Essai 6, avec le BON mot de passe -> 429 + Retry-After (compte bloqué)
+HTTP/1.1 429 Too Many Requests
+ratelimit-limit: 100
+ratelimit-remaining: 72
+retry-after: 900
+content-type: application/problem+json; charset=utf-8
+content-length: 138
+Date: Fri, 11 Dec 2026 10:35:43 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"type":"rate-limited","title":"Trop de requêtes","status":429,"detail":"Trop de tentatives de connexion. Réessayez dans 900 secondes."}
+
+$ curl -X POST http://localhost:3099/v1/auth/login -H Content-Type: application/json -d {"email":"hugo@miamzy.test","password":"demo-hugo-2026"}
+# Pendant ce temps, un autre compte se connecte normalement -> 200
+HTTP/1.1 200 OK
+ratelimit-limit: 100
+ratelimit-remaining: 71
+content-type: application/json; charset=utf-8
+content-length: 413
+Date: Fri, 11 Dec 2026 10:35:43 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"accessToken":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXAiOiJhY2Nlc3MiLCJyb2xlIjoiY2xpZW50IiwiaWF0IjoxNzk2OTg1MzQzLCJleHAiOjE3OTY5ODYyNDMsImF1ZCI6Im1pYW16eS1hcGkiLCJpc3MiOiJtaWFtenktYXBpIiwic3ViIjoiMiJ9.1e29jn2VdVRTlJh68efgAKLWihyS3hAYOy82wdvKZsM","tokenType":"Bearer","expiresIn":900,"user":{"id":2,"firstName":"Hugo","lastName":"Bernard","city":"Lyon","role":"client","createdAt":"2026-05-05T00:00:00.000Z"}}
+
+# Journaux du serveur pour ce compte : l'e-mail et l'IP, jamais le mot de passe tenté
+{"level":40,"time":1796985343678,"pid":11347,"hostname":"MacBook-Air-de-Maxime-2.local","reqId":"req-12","event":"login_failed","email":"cible-1796985342@miamzy.test","ip":"127.0.0.1","msg":"Échec de connexion"}
+{"level":40,"time":1796985343707,"pid":11347,"hostname":"MacBook-Air-de-Maxime-2.local","reqId":"req-13","event":"login_failed","email":"cible-1796985342@miamzy.test","ip":"127.0.0.1","msg":"Échec de connexion"}
+{"level":40,"time":1796985343737,"pid":11347,"hostname":"MacBook-Air-de-Maxime-2.local","reqId":"req-14","event":"login_failed","email":"cible-1796985342@miamzy.test","ip":"127.0.0.1","msg":"Échec de connexion"}
+{"level":40,"time":1796985343766,"pid":11347,"hostname":"MacBook-Air-de-Maxime-2.local","reqId":"req-15","event":"login_failed","email":"cible-1796985342@miamzy.test","ip":"127.0.0.1","msg":"Échec de connexion"}
+{"level":40,"time":1796985343795,"pid":11347,"hostname":"MacBook-Air-de-Maxime-2.local","reqId":"req-16","event":"login_failed","email":"cible-1796985342@miamzy.test","ip":"127.0.0.1","msg":"Échec de connexion"}
+{"level":40,"time":1796985343804,"pid":11347,"hostname":"MacBook-Air-de-Maxime-2.local","reqId":"req-17","event":"login_locked","email":"cible-1796985342@miamzy.test","ip":"127.0.0.1","msg":"Connexion refusée : trop d'échecs"}
+
+# Recherche des mots de passe tentés (essai-1 à essai-5) dans les journaux : 0 ligne(s)

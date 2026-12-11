@@ -15,8 +15,10 @@ export default async function paymentsRoutes(app) {
   const { db } = app;
 
   // Besoin 4 : payer une commande
-  app.post('/v1/orders/:orderId/payments', async (req, reply) => {
+  // Bloc 2 : réservé aux clients, et seulement pour leurs propres commandes.
+  app.post('/v1/orders/:orderId/payments', { config: { access: { roles: ['client'] } } }, async (req, reply) => {
     const orderId = parseId(req.params.orderId, 'orderId');
+    const userId = req.identity.id;
 
     // 1. La clé est obligatoire : sans elle, impossible de reconnaître un réessai.
     const key = req.headers['idempotency-key'];
@@ -41,8 +43,13 @@ export default async function paymentsRoutes(app) {
     db.prepare('DELETE FROM idempotency_keys WHERE created_at < ?')
       .run(new Date(Date.now() - KEY_TTL_MS).toISOString());
 
-    // 3. Clé déjà vue : on ne refait rien, on renvoie la réponse enregistrée.
-    const saved = db.prepare('SELECT order_id, status_code, response_body FROM idempotency_keys WHERE key = ?').get(key);
+    // 3. Bloc 2, étape 4 : la commande doit appartenir au client connecté.
+    // Celle d'un autre : 404, exactement comme une commande qui n'existe pas.
+    const order = db.prepare('SELECT id, status, total_cents FROM orders WHERE id = ? AND user_id = ?').get(orderId, userId);
+    if (!order) throw notFound(`La commande ${orderId} n'existe pas.`);
+
+    // 4. Clé déjà vue (pour ce client) : on ne refait rien, on renvoie la réponse enregistrée.
+    const saved = db.prepare('SELECT order_id, status_code, response_body FROM idempotency_keys WHERE user_id = ? AND key = ?').get(userId, key);
     if (saved) {
       if (saved.order_id !== orderId) {
         throw unprocessable(
@@ -52,10 +59,8 @@ export default async function paymentsRoutes(app) {
       return sendJson(reply, saved.status_code, saved.response_body);
     }
 
-    // 4. Première fois avec cette clé.
-    const order = db.prepare('SELECT id, status, total_cents FROM orders WHERE id = ?').get(orderId);
-    if (!order) throw notFound(`La commande ${orderId} n'existe pas.`);
-    if (order.status === 'paid') throw conflict(`La commande ${orderId} est déjà payée.`);
+    // 5. Première fois avec cette clé.
+    if (order.status !== 'pending') throw conflict(`La commande ${orderId} est déjà payée.`);
 
     // Débit, paiement, statut de la commande et clé : tout est enregistré ensemble, ou rien.
     const json = transaction(db, () => {
@@ -74,8 +79,8 @@ export default async function paymentsRoutes(app) {
         status: 'succeeded',
         created_at: createdAt,
       }));
-      db.prepare('INSERT INTO idempotency_keys (key, order_id, status_code, response_body, created_at) VALUES (?, ?, 201, ?, ?)')
-        .run(key, orderId, body, createdAt);
+      db.prepare('INSERT INTO idempotency_keys (user_id, key, order_id, status_code, response_body, created_at) VALUES (?, ?, ?, 201, ?, ?)')
+        .run(userId, key, orderId, body, createdAt);
       return body;
     });
 

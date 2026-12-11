@@ -14,6 +14,14 @@ export class ApiError extends Error {
 export const badRequest = (detail, errors) =>
   new ApiError(400, 'bad-request', 'Requête invalide', detail, errors);
 
+// Bloc 2 : 401 = on ne sait pas qui vous êtes (pas de jeton, jeton invalide ou expiré).
+export const unauthorized = (detail) =>
+  new ApiError(401, 'unauthorized', 'Authentification requise', detail);
+
+// Bloc 2 : 403 = on sait qui vous êtes, et c'est non (rôle ou droit du jeton insuffisant).
+export const forbidden = (detail) =>
+  new ApiError(403, 'forbidden', 'Accès refusé', detail);
+
 export const notFound = (detail) =>
   new ApiError(404, 'not-found', 'Ressource introuvable', detail);
 
@@ -29,6 +37,7 @@ export const tooManyRequests = (detail) =>
 export function sendProblem(reply, err) {
   const body = { type: err.type, title: err.title, status: err.status, detail: err.message };
   if (err.errors) body.errors = err.errors;
+  if (err.status === 401) reply.header('WWW-Authenticate', 'Bearer');
   return reply.code(err.status).type('application/problem+json; charset=utf-8').send(body);
 }
 

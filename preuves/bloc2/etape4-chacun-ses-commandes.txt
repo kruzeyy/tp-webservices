@@ -1,0 +1,110 @@
+$ curl http://localhost:3099/v1/orders?limit=3 -H Authorization: Bearer <jeton>
+# Léa liste ses commandes (userId = 1 partout)
+HTTP/1.1 200 OK
+ratelimit-limit: 100
+ratelimit-remaining: 98
+content-type: application/json; charset=utf-8
+content-length: 449
+Date: Fri, 11 Dec 2026 10:35:43 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"data":[{"id":58,"restaurantId":13,"userId":1,"status":"paid","totalCents":9080,"currency":"EUR","createdAt":"2026-05-07T02:06:43.200Z"},{"id":315,"restaurantId":13,"userId":1,"status":"delivered","totalCents":8180,"currency":"EUR","createdAt":"2026-05-16T08:09:36.000Z"},{"id":775,"restaurantId":10,"userId":1,"status":"pending","totalCents":4100,"currency":"EUR","createdAt":"2026-06-01T21:36:00.000Z"}],"pagination":{"limit":3,"nextCursor":775}}
+
+$ curl http://localhost:3099/v1/orders?limit=3 -H Authorization: Bearer <jeton>
+# Hugo liste ses commandes (userId = 2 partout)
+HTTP/1.1 200 OK
+ratelimit-limit: 100
+ratelimit-remaining: 99
+content-type: application/json; charset=utf-8
+content-length: 440
+Date: Fri, 11 Dec 2026 10:35:43 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"data":[{"id":160,"restaurantId":12,"userId":2,"status":"paid","totalCents":2700,"currency":"EUR","createdAt":"2026-05-10T18:14:24.000Z"},{"id":162,"restaurantId":7,"userId":2,"status":"paid","totalCents":6920,"currency":"EUR","createdAt":"2026-05-10T19:58:04.800Z"},{"id":320,"restaurantId":7,"userId":2,"status":"paid","totalCents":5470,"currency":"EUR","createdAt":"2026-05-16T12:28:48.000Z"}],"pagination":{"limit":3,"nextCursor":320}}
+
+$ curl http://localhost:3099/v1/orders/58 -H Authorization: Bearer <jeton>
+# Léa consulte SA commande 58 -> 200
+HTTP/1.1 200 OK
+ratelimit-limit: 100
+ratelimit-remaining: 96
+content-type: application/json; charset=utf-8
+content-length: 484
+Date: Fri, 11 Dec 2026 10:35:43 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"id":58,"status":"paid","restaurant":{"id":13,"name":"Poké Bowl Bar"},"user":{"id":1,"firstName":"Léa"},"courierId":null,"items":[{"dishId":98,"name":"Plat signature","quantity":1,"unitPriceCents":1250},{"dishId":97,"name":"Menu du jour","quantity":2,"unitPriceCents":990},{"dishId":104,"name":"Plat végétarien","quantity":3,"unitPriceCents":1950}],"subtotalCents":9080,"discountCents":0,"promoCode":null,"totalCents":9080,"currency":"EUR","createdAt":"2026-05-07T02:06:43.200Z"}
+
+$ curl http://localhost:3099/v1/orders/58 -H Authorization: Bearer <jeton>
+# Hugo consulte la commande 58 de Léa -> 404
+HTTP/1.1 404 Not Found
+ratelimit-limit: 100
+ratelimit-remaining: 98
+content-type: application/problem+json; charset=utf-8
+content-length: 105
+Date: Fri, 11 Dec 2026 10:35:43 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"type":"not-found","title":"Ressource introuvable","status":404,"detail":"La commande 58 n'existe pas."}
+
+$ curl http://localhost:3099/v1/orders/999999 -H Authorization: Bearer <jeton>
+# Hugo consulte une commande qui n'existe pas -> 404, même réponse
+HTTP/1.1 404 Not Found
+ratelimit-limit: 100
+ratelimit-remaining: 97
+content-type: application/problem+json; charset=utf-8
+content-length: 109
+Date: Fri, 11 Dec 2026 10:35:43 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"type":"not-found","title":"Ressource introuvable","status":404,"detail":"La commande 999999 n'existe pas."}
+
+$ curl http://localhost:3099/v1/users/1 -H Authorization: Bearer <jeton>
+# Léa consulte SON profil -> 200
+HTTP/1.1 200 OK
+ratelimit-limit: 100
+ratelimit-remaining: 95
+content-type: application/json; charset=utf-8
+content-length: 118
+Date: Fri, 11 Dec 2026 10:35:43 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"id":1,"firstName":"Léa","lastName":"Martin","city":"Nantes","role":"client","createdAt":"2026-05-05T00:00:00.000Z"}
+
+$ curl http://localhost:3099/v1/users/1 -H Authorization: Bearer <jeton>
+# Hugo consulte le profil de Léa -> 404
+HTTP/1.1 404 Not Found
+ratelimit-limit: 100
+ratelimit-remaining: 96
+content-type: application/problem+json; charset=utf-8
+content-length: 106
+Date: Fri, 11 Dec 2026 10:35:43 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"type":"not-found","title":"Ressource introuvable","status":404,"detail":"L'utilisateur 1 n'existe pas."}
+
+$ curl -X POST http://localhost:3099/v1/orders/5001/payments -H Authorization: Bearer <jeton> -H Idempotency-Key: attaque-hugo-1796985342
+# Hugo essaie de payer la commande 5001 de Léa -> 404
+HTTP/1.1 404 Not Found
+ratelimit-limit: 100
+ratelimit-remaining: 95
+content-type: application/problem+json; charset=utf-8
+content-length: 107
+Date: Fri, 11 Dec 2026 10:35:43 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"type":"not-found","title":"Ressource introuvable","status":404,"detail":"La commande 5001 n'existe pas."}
+
+# Commande 5001 en base après la tentative : toujours en attente, aucun paiement
+┌─────────┬──────┬─────────┬───────────┬───────────┐
+│ (index) │ id   │ user_id │ status    │ paiements │
+├─────────┼──────┼─────────┼───────────┼───────────┤
+│ 0       │ 5001 │ 1       │ 'pending' │ 0         │
+└─────────┴──────┴─────────┴───────────┴───────────┘

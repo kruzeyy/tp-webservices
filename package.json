@@ -1,10 +1,11 @@
 {
   "name": "miamzy-api",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "description": "API Miamzy - TP Web services M2",
   "scripts": {
+    "init-env": "node scripts/init-env.js",
     "start": "node --disable-warning=ExperimentalWarning src/server.js",
     "seed": "node --disable-warning=ExperimentalWarning src/seed.js",
     "test": "node --disable-warning=ExperimentalWarning --test --test-reporter=spec test/*.test.js"
@@ -13,6 +14,7 @@
     "node": ">=22.13"
   },
   "dependencies": {
-    "fastify": "^5.12.8"
+    "fastify": "^5.12.8",
+    "jsonwebtoken": "^9.0.3"
   }
 }

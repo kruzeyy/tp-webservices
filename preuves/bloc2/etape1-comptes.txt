@@ -1,0 +1,46 @@
+$ curl -X POST http://localhost:3099/v1/auth/register -H Content-Type: application/json -d {"email":"pirate-1796985342@mail.fr","password":"mot-de-passe-long-42","firstName":"Pi","lastName":"Rate","city":"Nantes","phone":"06 11 22 33 44","role":"admin"}
+# Inscription en envoyant "role": "admin" -> 201, le compte est client
+HTTP/1.1 201 Created
+ratelimit-limit: 100
+ratelimit-remaining: 93
+location: /v1/users/306
+content-type: application/json; charset=utf-8
+content-length: 116
+Date: Fri, 11 Dec 2026 10:35:42 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"id":306,"firstName":"Pi","lastName":"Rate","city":"Nantes","role":"client","createdAt":"2026-12-11T10:35:42.809Z"}
+
+# Table users : comptes de démo et compte créé ci-dessus. Aucun mot de passe lisible (empreinte scrypt tronquée)
+┌─────────┬─────┬─────────────────────────────┬───────────┬───────────────────────────────────────────────┐
+│ (index) │ id  │ email                       │ role      │ password_hash                                 │
+├─────────┼─────┼─────────────────────────────┼───────────┼───────────────────────────────────────────────┤
+│ 0       │ 1   │ 'lea@miamzy.test'           │ 'client'  │ 'scrypt$16384$8$1$NrA6gOEIIwobRaNYwaKRAQ=...' │
+│ 1       │ 2   │ 'hugo@miamzy.test'          │ 'client'  │ 'scrypt$16384$8$1$sLDHwCFWgGNmajajwu7liA=...' │
+│ 2       │ 3   │ 'samir@miamzy.test'         │ 'courier' │ 'scrypt$16384$8$1$6rfZ1rdvavC/LpNk5e19Lg=...' │
+│ 3       │ 4   │ 'yanis@miamzy.test'         │ 'courier' │ 'scrypt$16384$8$1$fIjZK1VL1ZG4iA4oJd3NUA=...' │
+│ 4       │ 5   │ 'admin@miamzy.test'         │ 'admin'   │ 'scrypt$16384$8$1$2BGeUrv40TvsRYyWjb2AxA=...' │
+│ 5       │ 306 │ 'pirate-1796985342@mail.fr' │ 'client'  │ 'scrypt$16384$8$1$VBfMV6ExyTxK5gnteZbGdw=...' │
+└─────────┴─────┴─────────────────────────────┴───────────┴───────────────────────────────────────────────┘
+# Nombre de comptes par rôle
+┌─────────┬───────────┬─────────┐
+│ (index) │ role      │ comptes │
+├─────────┼───────────┼─────────┤
+│ 0       │ 'admin'   │ 1       │
+│ 1       │ 'client'  │ 303     │
+│ 2       │ 'courier' │ 2       │
+└─────────┴───────────┴─────────┘
+$ curl -X POST http://localhost:3099/v1/auth/login -H Content-Type: application/json -d {"email":"lea@miamzy.test","password":"demo-lea-2026"}
+# Connexion : la réponse ne contient aucun mot de passe
+HTTP/1.1 200 OK
+ratelimit-limit: 100
+ratelimit-remaining: 92
+content-type: application/json; charset=utf-8
+content-length: 414
+Date: Fri, 11 Dec 2026 10:35:42 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"accessToken":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXAiOiJhY2Nlc3MiLCJyb2xlIjoiY2xpZW50IiwiaWF0IjoxNzk2OTg1MzQyLCJleHAiOjE3OTY5ODYyNDIsImF1ZCI6Im1pYW16eS1hcGkiLCJpc3MiOiJtaWFtenktYXBpIiwic3ViIjoiMSJ9.axoRHgsn4e67Qc3vcnKJGQVLoYyw_q12qdsaY-bTMOw","tokenType":"Bearer","expiresIn":900,"user":{"id":1,"firstName":"Léa","lastName":"Martin","city":"Nantes","role":"client","createdAt":"2026-05-05T00:00:00.000Z"}}
+

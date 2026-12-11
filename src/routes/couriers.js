@@ -15,16 +15,20 @@ export default async function couriersRoutes(app, { limiter }) {
   const { db } = app;
 
   app.put('/v1/couriers/:courierId/position', {
+    // Bloc 2 : seul un compte livreur envoie une position, et seulement la sienne.
+    // rateLimit: 'courier' : ce n'est pas le compteur général qui s'applique, mais celui-ci, par livreur.
+    config: { access: { roles: ['courier'] }, rateLimit: 'courier' },
     // Limite par livreur, contrôlée avant de lire le corps et avant la base.
     // Un téléphone qui bugue ne consomme que son propre quota.
+    // Bloc 2 : on compte par compte vérifié (jeton), pas par numéro dans l'URL :
+    // sinon un livreur pourrait épuiser le quota d'un autre en appelant son adresse.
     onRequest: async (req, reply) => {
-      const courierId = parseId(req.params.courierId, 'courierId');
-      const r = limiter.hit(`courier:${courierId}`);
+      const r = limiter.hit(`courier-user:${req.identity.id}`);
       reply.header('RateLimit-Limit', r.limit);
       reply.header('RateLimit-Remaining', r.remaining);
       if (!r.allowed) {
         reply.header('Retry-After', r.retryAfterSec);
-        throw tooManyRequests(`Le livreur ${courierId} envoie trop de positions (${r.limit} maximum toutes les 10 secondes). Réessayez dans ${r.retryAfterSec} s.`);
+        throw tooManyRequests(`Ce livreur envoie trop de positions (${r.limit} maximum toutes les 10 secondes). Réessayez dans ${r.retryAfterSec} s.`);
       }
     },
   }, async (req) => {
@@ -35,7 +39,7 @@ export default async function couriersRoutes(app, { limiter }) {
     if (typeof lng !== 'number' || lng < -180 || lng > 180) errors.push({ field: 'lng', message: 'nombre entre -180 et 180' });
     if (errors.length) throw badRequest('Position invalide : envoyez { "lat": 47.21, "lng": -1.55 }.', errors);
 
-    const courier = db.prepare('SELECT id FROM couriers WHERE id = ?').get(courierId);
+    const courier = db.prepare('SELECT id FROM couriers WHERE id = ? AND user_id = ?').get(courierId, req.identity.id);
     if (!courier) throw notFound(`Le livreur ${courierId} n'existe pas.`);
 
     const updatedAt = new Date().toISOString();
@@ -47,7 +51,7 @@ export default async function couriersRoutes(app, { limiter }) {
     return { courierId, lat, lng, updatedAt };
   });
 
-  app.get('/v1/couriers/:courierId/position', async (req) => {
+  app.get('/v1/couriers/:courierId/position', { config: { access: { roles: ['client', 'courier', 'admin'] } } }, async (req) => {
     const courierId = parseId(req.params.courierId, 'courierId');
     const row = db.prepare('SELECT courier_id, lat, lng, updated_at FROM courier_positions WHERE courier_id = ?').get(courierId);
     if (!row) throw notFound(`Aucune position connue pour le livreur ${courierId}.`);

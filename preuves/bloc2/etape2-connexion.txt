@@ -1,0 +1,136 @@
+$ curl -X POST http://localhost:3099/v1/auth/login -H Content-Type: application/json -d {"email":"hugo@miamzy.test","password":"demo-hugo-2026"}
+# Bons identifiants -> 200 et un jeton
+HTTP/1.1 200 OK
+ratelimit-limit: 100
+ratelimit-remaining: 91
+content-type: application/json; charset=utf-8
+content-length: 413
+Date: Fri, 11 Dec 2026 10:35:42 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"accessToken":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXAiOiJhY2Nlc3MiLCJyb2xlIjoiY2xpZW50IiwiaWF0IjoxNzk2OTg1MzQyLCJleHAiOjE3OTY5ODYyNDIsImF1ZCI6Im1pYW16eS1hcGkiLCJpc3MiOiJtaWFtenktYXBpIiwic3ViIjoiMiJ9.P3rHQ5vi0eUkuOwE10LN5bt2w2PiSOe4OtKZsnMEJqY","tokenType":"Bearer","expiresIn":900,"user":{"id":2,"firstName":"Hugo","lastName":"Bernard","city":"Lyon","role":"client","createdAt":"2026-05-05T00:00:00.000Z"}}
+
+# Contenu du jeton de Léa, décodé (lisible par tous, mais signé) : exp - iat = 900 s = 15 minutes
+{
+  typ: 'access',
+  role: 'client',
+  iat: 1796985342,
+  exp: 1796986242,
+  aud: 'miamzy-api',
+  iss: 'miamzy-api',
+  sub: '1'
+}
+
+$ curl -X POST http://localhost:3099/v1/auth/login -H Content-Type: application/json -d {"email":"admin@miamzy.test","password":"pas-le-bon"}
+# Mauvais mot de passe sur un compte qui existe -> 401
+HTTP/1.1 401 Unauthorized
+ratelimit-limit: 100
+ratelimit-remaining: 90
+www-authenticate: Bearer
+content-type: application/problem+json; charset=utf-8
+content-length: 107
+Date: Fri, 11 Dec 2026 10:35:42 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"type":"unauthorized","title":"Authentification requise","status":401,"detail":"Identifiants incorrects."}
+
+$ curl -X POST http://localhost:3099/v1/auth/login -H Content-Type: application/json -d {"email":"personne@miamzy.test","password":"pas-le-bon"}
+# Compte qui n'existe pas -> 401, exactement le même message
+HTTP/1.1 401 Unauthorized
+ratelimit-limit: 100
+ratelimit-remaining: 89
+www-authenticate: Bearer
+content-type: application/problem+json; charset=utf-8
+content-length: 107
+Date: Fri, 11 Dec 2026 10:35:43 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"type":"unauthorized","title":"Authentification requise","status":401,"detail":"Identifiants incorrects."}
+
+$ curl http://localhost:3099/v1/orders
+# Sans jeton : lister les commandes -> 401
+HTTP/1.1 401 Unauthorized
+ratelimit-limit: 100
+ratelimit-remaining: 88
+www-authenticate: Bearer
+content-type: application/problem+json; charset=utf-8
+content-length: 192
+Date: Fri, 11 Dec 2026 10:35:43 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"type":"unauthorized","title":"Authentification requise","status":401,"detail":"Authentification requise : envoyez l'en-tête Authorization: Bearer <jeton>, obtenu avec POST /v1/auth/login."}
+
+$ curl http://localhost:3099/v1/orders/1
+# Sans jeton : consulter une commande -> 401
+HTTP/1.1 401 Unauthorized
+ratelimit-limit: 100
+ratelimit-remaining: 87
+www-authenticate: Bearer
+content-type: application/problem+json; charset=utf-8
+content-length: 192
+Date: Fri, 11 Dec 2026 10:35:43 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"type":"unauthorized","title":"Authentification requise","status":401,"detail":"Authentification requise : envoyez l'en-tête Authorization: Bearer <jeton>, obtenu avec POST /v1/auth/login."}
+
+$ curl -X POST http://localhost:3099/v1/restaurants/1/orders -H Content-Type: application/json -d {"items":[{"dishId":1,"quantity":1}]}
+# Sans jeton : créer une commande -> 401
+HTTP/1.1 401 Unauthorized
+ratelimit-limit: 100
+ratelimit-remaining: 86
+www-authenticate: Bearer
+content-type: application/problem+json; charset=utf-8
+content-length: 192
+Date: Fri, 11 Dec 2026 10:35:43 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"type":"unauthorized","title":"Authentification requise","status":401,"detail":"Authentification requise : envoyez l'en-tête Authorization: Bearer <jeton>, obtenu avec POST /v1/auth/login."}
+
+$ curl -X POST http://localhost:3099/v1/orders/1/payments -H Idempotency-Key: sans-jeton-0001
+# Sans jeton : payer -> 401
+HTTP/1.1 401 Unauthorized
+ratelimit-limit: 100
+ratelimit-remaining: 85
+www-authenticate: Bearer
+content-type: application/problem+json; charset=utf-8
+content-length: 192
+Date: Fri, 11 Dec 2026 10:35:43 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"type":"unauthorized","title":"Authentification requise","status":401,"detail":"Authentification requise : envoyez l'en-tête Authorization: Bearer <jeton>, obtenu avec POST /v1/auth/login."}
+
+$ curl http://localhost:3099/v1/users/1
+# Sans jeton : profil -> 401
+HTTP/1.1 401 Unauthorized
+ratelimit-limit: 100
+ratelimit-remaining: 84
+www-authenticate: Bearer
+content-type: application/problem+json; charset=utf-8
+content-length: 192
+Date: Fri, 11 Dec 2026 10:35:43 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"type":"unauthorized","title":"Authentification requise","status":401,"detail":"Authentification requise : envoyez l'en-tête Authorization: Bearer <jeton>, obtenu avec POST /v1/auth/login."}
+
+$ curl http://localhost:3099/v1/orders -H Authorization: Bearer <jeton>
+# Jeton expiré (émis il y a 20 minutes, expiré depuis 5) -> 401
+HTTP/1.1 401 Unauthorized
+ratelimit-limit: 100
+ratelimit-remaining: 83
+www-authenticate: Bearer
+content-type: application/problem+json; charset=utf-8
+content-length: 141
+Date: Fri, 11 Dec 2026 10:35:43 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"type":"unauthorized","title":"Authentification requise","status":401,"detail":"Jeton expiré : reconnectez-vous avec POST /v1/auth/login."}
+

@@ -1,0 +1,52 @@
+# Un test qui ne peut pas échouer ne sert à rien. On retire une protection, on relance npm test, puis on remet le code.
+
+## Sabotage 1 (règle 1) : on retire le contrôle du propriétaire sur GET /v1/orders/:id
+# Ligne modifiée dans src/routes/orders.js (- avant, + sabotage)
+- if (!order || !canSeeOrder(req.identity, order)) throw orderNotFound(orderId);
++ if (!order) throw orderNotFound(orderId);
+$ npm test
+  ✖ Hugo demande la commande de Léa : 404, la même réponse qu'une commande inexistante (1.182375ms)
+  ✖ Autoriser produit un jeton limité : les commandes de ce client, en lecture seule (23.206458ms)
+ℹ pass 55
+ℹ fail 2
+
+## Sabotage 2 (règle 3) : decode au lieu de verify
+# Ligne modifiée dans src/auth.js (- avant, + sabotage)
+- payload = jwt.verify(match[1], secret, { algorithms: [ALGORITHM], issuer: ISSUER, audience: AUDIENCE });
++ payload = jwt.decode(match[1]);
+$ npm test
+  ✖ jeton expiré : 401 (0.971625ms)
+  ✖ rôle changé à la main dans le jeton ("client" -> "admin") : 401 (0.428333ms)
+  ✖ jeton sans signature (alg: none) : 401 (0.27875ms)
+  ✖ jeton signé avec une autre clé : 401 (0.579333ms)
+ℹ pass 53
+ℹ fail 4
+
+## Sabotage 3 (règle 7) : le texte cherché est collé dans la requête SQL
+# Ligne modifiée dans src/routes/restaurants.js (- avant, + sabotage)
+- const rows = db.prepare(SEARCH_RESTAURANTS_SQL).all(`%${escapeLike(q)}%`, limit);
++ const rows = db.prepare("SELECT id, name, city FROM restaurants WHERE name LIKE '%" + q + "%' LIMIT " + limit).all();
+$ npm test
+  ✖ ?q=' OR '1'='1 renvoie 0 résultat, pas toute la table (0.924041ms)
+  ✖ les jokers et une tentative de DROP TABLE sont cherchés comme du texte (0.495958ms)
+ℹ pass 55
+ℹ fail 2
+
+## Sabotage 4 (règle 6) : le champ role devient modifiable sur le profil
+# Ligne modifiée dans src/routes/users.js (- avant, + sabotage)
+- const EDITABLE_FIELDS = { firstName: 'first_name', lastName: 'last_name', city: 'city' };
++ const EDITABLE_FIELDS = { firstName: 'first_name', lastName: 'last_name', city: 'city', role: 'role' };
+$ npm test
+  ✖ modifier son profil avec "role": "admin" : le rôle ne change pas (1.283834ms)
+ℹ pass 56
+ℹ fail 1
+
+## Sabotage 5 (bonus) : on ne vérifie plus si l'accord OAuth a été révoqué
+# Ligne modifiée dans src/app.js (- avant, + sabotage)
+- if (req.identity.kind === 'delegated') {
++ if (false) {
+$ npm test
+  ✖ un code rejoué est refusé, et l'accord est coupé par prudence (22.703ms)
+  ✖ le client révoque l'accès : le jeton est ensuite refusé, et un autre client ne peut pas révoquer (23.972916ms)
+ℹ pass 55
+ℹ fail 2

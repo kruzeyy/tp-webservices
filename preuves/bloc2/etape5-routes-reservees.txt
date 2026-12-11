@@ -1,0 +1,68 @@
+$ curl http://localhost:3099/v1/admin/orders?limit=5 -H Authorization: Bearer <jeton>
+# Route admin, appelée par l'admin -> 200 (commandes de tous les clients)
+HTTP/1.1 200 OK
+ratelimit-limit: 100
+ratelimit-remaining: 99
+content-type: application/json; charset=utf-8
+content-length: 695
+Date: Fri, 11 Dec 2026 10:35:43 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"data":[{"id":1,"restaurantId":9,"userId":214,"status":"paid","totalCents":1350,"currency":"EUR","createdAt":"2026-05-05T00:51:50.400Z"},{"id":2,"restaurantId":1,"userId":100,"status":"paid","totalCents":5620,"currency":"EUR","createdAt":"2026-05-05T01:43:40.800Z"},{"id":3,"restaurantId":6,"userId":252,"status":"paid","totalCents":2600,"currency":"EUR","createdAt":"2026-05-05T02:35:31.200Z"},{"id":4,"restaurantId":17,"userId":279,"status":"paid","totalCents":1600,"currency":"EUR","createdAt":"2026-05-05T03:27:21.600Z"},{"id":5,"restaurantId":6,"userId":61,"status":"paid","totalCents":1700,"currency":"EUR","createdAt":"2026-05-05T04:19:12.000Z"}],"pagination":{"limit":5,"nextCursor":5}}
+
+$ curl http://localhost:3099/v1/admin/orders?limit=5 -H Authorization: Bearer <jeton>
+# Route admin, appelée par un client -> 403
+HTTP/1.1 403 Forbidden
+ratelimit-limit: 100
+ratelimit-remaining: 93
+content-type: application/problem+json; charset=utf-8
+content-length: 126
+Date: Fri, 11 Dec 2026 10:35:43 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"type":"forbidden","title":"Accès refusé","status":403,"detail":"Cette action n'est pas permise pour le rôle \"client\"."}
+
+$ curl http://localhost:3099/v1/admin/orders?limit=5
+# Route admin, sans jeton -> 401
+HTTP/1.1 401 Unauthorized
+ratelimit-limit: 100
+ratelimit-remaining: 79
+www-authenticate: Bearer
+content-type: application/problem+json; charset=utf-8
+content-length: 192
+Date: Fri, 11 Dec 2026 10:35:43 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"type":"unauthorized","title":"Authentification requise","status":401,"detail":"Authentification requise : envoyez l'en-tête Authorization: Bearer <jeton>, obtenu avec POST /v1/auth/login."}
+
+$ curl -X PATCH http://localhost:3099/v1/orders/5000 -H Authorization: Bearer <jeton> -H Content-Type: application/json -d {"status":"delivered"}
+# Un client (Léa) essaie de passer la commande 5000 à "delivered" -> 403
+HTTP/1.1 403 Forbidden
+ratelimit-limit: 100
+ratelimit-remaining: 92
+content-type: application/problem+json; charset=utf-8
+content-length: 126
+Date: Fri, 11 Dec 2026 10:35:43 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"type":"forbidden","title":"Accès refusé","status":403,"detail":"Cette action n'est pas permise pour le rôle \"client\"."}
+
+$ curl -X PATCH http://localhost:3099/v1/orders/5000 -H Authorization: Bearer <jeton> -H Content-Type: application/json -d {"status":"delivered"}
+# Samir, le livreur affecté, passe la commande 5000 à "delivered" -> 200
+HTTP/1.1 200 OK
+ratelimit-limit: 100
+ratelimit-remaining: 99
+content-type: application/json; charset=utf-8
+content-length: 475
+Date: Fri, 11 Dec 2026 10:35:43 GMT
+Connection: keep-alive
+Keep-Alive: timeout=72
+
+{"id":5000,"status":"delivered","restaurant":{"id":1,"name":"Chez Lucie"},"user":{"id":78,"firstName":"Manon"},"courierId":3,"items":[{"dishId":1,"name":"Menu du jour","quantity":1,"unitPriceCents":1890},{"dishId":5,"name":"Dessert maison","quantity":3,"unitPriceCents":390},{"dishId":3,"name":"Formule midi","quantity":3,"unitPriceCents":690}],"subtotalCents":5130,"discountCents":0,"promoCode":null,"totalCents":5130,"currency":"EUR","createdAt":"2026-11-01T00:00:00.000Z"}
+
+# Le refus par défaut (src/app.js) : une route sans règle d'accès empêche l'API de démarrer
+46:    if (!valid) throw new Error(`Route ${route.method} ${route.url} sans règle d'accès (config.access). Refus par défaut.`);
